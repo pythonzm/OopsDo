@@ -71,6 +71,7 @@ var (
 	procDefSubclassProc      = comctl32.NewProc("DefSubclassProc")
 
 	procShellNotifyIconW = shell32.NewProc("Shell_NotifyIconW")
+	procShellExecuteW    = shell32.NewProc("ShellExecuteW")
 	procSetAppUserModel  = shell32.NewProc("SetCurrentProcessExplicitAppUserModelID")
 
 	procGetDpiForMonitor = shcore.NewProc("GetDpiForMonitor")

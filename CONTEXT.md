@@ -33,8 +33,16 @@ The per-List ordering strategy for active Tasks: `Manual` (drag-and-drop enabled
 _Avoid_: Filter, view mode
 
 **Task**:
-An actionable item belonging to one List, carrying a title, completion state, Priority, optional plain-text notes, optional Subtasks, and an optional Due Time with a one-off Reminder.
+An actionable item belonging to one List, carrying a title, completion state, Priority, optional plain-text notes, optional Subtasks, optional Task Links, and an optional Due Time with a one-off Reminder.
 _Avoid_: Todo, item, entry, card
+
+**Task Link**:
+An attached `http`/`https` URL or local file/folder path linked to a Task for one-click opening via the Windows Shell.
+_Avoid_: Attachment, shortcut, bookmark
+
+**Edge Capsule**:
+A collapsed Widget presentation that docks flush to the nearest left or right screen edge as a slim vertical pill and slides open an interactive preview on pointer hover.
+_Avoid_: Pill bar, mini orb, docked drawer
 
 **Subtask**:
 A single-level checklist step nested inside a Task; its checked state is preserved independently when the parent Task is completed or restored.

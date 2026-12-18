@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { Bell, CalendarClock, Plus } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Bell, CalendarClock, Plus, Sparkles, X } from "lucide-react";
+import { parseMultiLinePaste, parseNaturalDate } from "../lib/naturalDate";
 import { fromLocalDateTimeInput, toLocalDateTimeInput } from "../lib/sortTasks";
 import { useAppStore } from "../store/useAppStore";
 import type { Priority } from "../types";
@@ -17,6 +18,7 @@ const PRIORITY_META: Record<Priority, { label: string; dot: string }> = {
 
 export function QuickAddBar({ listId }: QuickAddBarProps) {
   const createTask = useAppStore((s) => s.createTask);
+  const batchCreateTasks = useAppStore((s) => s.batchCreateTasks);
   const focusTick = useAppStore((s) => s.quickAddFocusTick);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -25,6 +27,7 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
   const [dueLocal, setDueLocal] = useState("");
   const [remind, setRemind] = useState(true);
   const [showSchedule, setShowSchedule] = useState(false);
+  const [ignoreNlpText, setIgnoreNlpText] = useState<string | null>(null);
 
   useEffect(() => {
     if (focusTick > 0) {
@@ -32,6 +35,14 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
       inputRef.current?.select();
     }
   }, [focusTick]);
+
+  const nlpMatch = useMemo(() => {
+    if (dueLocal) return null;
+    const parsed = parseNaturalDate(title);
+    if (!parsed) return null;
+    if (ignoreNlpText === parsed.matchedText) return null;
+    return parsed;
+  }, [title, dueLocal, ignoreNlpText]);
 
   const cyclePriority = () => {
     const idx = PRIORITY_CYCLE.indexOf(priority);
@@ -53,13 +64,43 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
     setRemind(true);
   };
 
+  const handlePaste = async (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData("text/plain");
+    const lines = parseMultiLinePaste(text);
+    if (lines.length < 2) return;
+
+    e.preventDefault();
+    const inputs = lines.map((line) => {
+      const parsed = parseNaturalDate(line);
+      return {
+        listId,
+        title: parsed ? parsed.cleanTitle : line,
+        priority,
+        notes: "",
+        dueAt: parsed ? parsed.dueAt : null,
+        reminderEnabled: Boolean(parsed),
+        leadMinutes: 0,
+      };
+    });
+    await batchCreateTasks(inputs);
+    setTitle("");
+    setIgnoreNlpText(null);
+  };
+
   const submit = async () => {
     const trimmed = title.trim();
     if (!trimmed) return;
-    const dueIso = fromLocalDateTimeInput(dueLocal);
+
+    let finalTitle = trimmed;
+    let dueIso = fromLocalDateTimeInput(dueLocal);
+    if (!dueIso && nlpMatch) {
+      dueIso = nlpMatch.dueAt;
+      finalTitle = nlpMatch.cleanTitle;
+    }
+
     await createTask({
       listId,
-      title: trimmed,
+      title: finalTitle,
       priority,
       notes: "",
       dueAt: dueIso,
@@ -70,6 +111,7 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
     setDueLocal("");
     setPriority("medium");
     setShowSchedule(false);
+    setIgnoreNlpText(null);
     inputRef.current?.focus();
   };
 
@@ -88,23 +130,29 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
         <input
           ref={inputRef}
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            if (ignoreNlpText && !e.target.value.includes(ignoreNlpText)) {
+              setIgnoreNlpText(null);
+            }
+          }}
+          onPaste={(e) => void handlePaste(e)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               e.preventDefault();
               void submit();
             }
           }}
-          placeholder="记录一条待办，按 Enter 添加..."
+          placeholder="记录待办（支持“明天9:30 开会”或多行粘贴）"
           className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--text-muted)]"
         />
 
         <button
           type="button"
           onClick={() => setShowSchedule((v) => !v)}
-          title="设置截止时间与提醒"
+          title="手动设置截止时间与提醒"
           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors ${
-            dueLocal || showSchedule
+            dueLocal || showSchedule || nlpMatch
               ? "bg-[var(--accent-soft)] text-[var(--accent)]"
               : "text-[var(--text-secondary)] hover:bg-[var(--panel-hover)]"
           }`}
@@ -122,6 +170,28 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
           <Plus className="h-3.5 w-3.5" />
         </button>
       </div>
+
+      {nlpMatch && (
+        <div className="mt-1.5 flex items-center justify-between gap-2 rounded-md bg-[var(--accent-soft)] px-2 py-1 text-[11px] text-[var(--accent)]">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Sparkles className="h-3 w-3 shrink-0" />
+            <span className="truncate">
+              自动定时：<strong>{nlpMatch.displayLabel}</strong>
+              {nlpMatch.cleanTitle !== title.trim() && (
+                <span className="ml-1 opacity-80">· 标题「{nlpMatch.cleanTitle}」</span>
+              )}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIgnoreNlpText(nlpMatch.matchedText)}
+            title="忽略时间识别，保留原文本"
+            className="shrink-0 rounded p-0.5 hover:bg-black/15"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      )}
 
       {showSchedule && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded-lg bg-[var(--panel-elevated)] px-2 py-1.5 text-[11px]">

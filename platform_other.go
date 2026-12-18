@@ -13,6 +13,8 @@ func initSingleInstance(_ platform.IPCAction, _ bool) (func(), bool) {
 
 func startIPCListener(_ *app.App) {}
 
+func notifyPrimaryReload() {}
+
 func buildPlatformDeps(iconICO []byte) app.Deps {
 	return app.Deps{
 		Window:      &platform.NoopWindow{},
@@ -20,6 +22,7 @@ func buildPlatformDeps(iconICO []byte) app.Deps {
 		Hotkeys:     platform.NoopHotkeys{},
 		AutoStarter: platform.NoopAutoStarter{},
 		Notifier:    platform.NoopNotifier{},
+		Shell:       platform.NoopShellOpener{},
 		IconICO:     iconICO,
 	}
 }

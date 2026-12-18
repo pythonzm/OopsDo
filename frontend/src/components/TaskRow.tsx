@@ -5,6 +5,7 @@ import {
   Check,
   FileText,
   GripVertical,
+  Link2,
   ListChecks,
 } from "lucide-react";
 import { formatDueShort } from "../lib/sortTasks";
@@ -15,6 +16,7 @@ import { TaskDetailPanel } from "./TaskDetailPanel";
 interface TaskRowProps {
   task: Task;
   draggable: boolean;
+  listBadge?: string;
 }
 
 const PRIORITY_BAR: Record<Priority, string> = {
@@ -23,15 +25,17 @@ const PRIORITY_BAR: Record<Priority, string> = {
   low: "bg-slate-400/60",
 };
 
-export function TaskRow({ task, draggable }: TaskRowProps) {
+export function TaskRow({ task, draggable, listBadge }: TaskRowProps) {
   const expandedTaskId = useAppStore((s) => s.expandedTaskId);
   const setExpandedTaskId = useAppStore((s) => s.setExpandedTaskId);
   const setTaskCompleted = useAppStore((s) => s.setTaskCompleted);
+  const openLink = useAppStore((s) => s.openLink);
 
   const isExpanded = expandedTaskId === task.id;
   const dueInfo = formatDueShort(task.dueAt);
   const subDone = task.subtasks.filter((s) => s.completed).length;
   const subTotal = task.subtasks.length;
+  const links = task.links ?? [];
   const hasNotes = task.notes.trim().length > 0;
 
   const {
@@ -104,8 +108,19 @@ export function TaskRow({ task, draggable }: TaskRowProps) {
             {task.title}
           </div>
 
-          {(dueInfo || subTotal > 0 || hasNotes || task.reminder.snoozedUntil) && (
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+          {(listBadge ||
+            dueInfo ||
+            subTotal > 0 ||
+            hasNotes ||
+            links.length > 0 ||
+            task.reminder.snoozedUntil) && (
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+              {listBadge && (
+                <span className="rounded bg-[var(--panel-hover)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+                  {listBadge}
+                </span>
+              )}
+
               {dueInfo && (
                 <span
                   className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${
@@ -123,6 +138,24 @@ export function TaskRow({ task, draggable }: TaskRowProps) {
                 <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-400">
                   已延后提醒
                 </span>
+              )}
+
+              {links.length > 0 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void openLink(links[0].target);
+                  }}
+                  title={`点击打开：${links[0].target}`}
+                  className="inline-flex max-w-[140px] items-center gap-1 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] text-[var(--accent)] hover:opacity-85"
+                >
+                  <Link2 className="h-2.5 w-2.5 shrink-0" />
+                  <span className="truncate">
+                    {links[0].label}
+                    {links.length > 1 ? ` +${links.length - 1}` : ""}
+                  </span>
+                </button>
               )}
 
               {subTotal > 0 && (

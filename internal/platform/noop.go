@@ -12,12 +12,29 @@ func (n *NoopWindow) Attach(_ string, initial domain.Settings, _ WindowCallbacks
 }
 func (n *NoopWindow) ApplyPinMode(domain.PinMode) error { return nil }
 func (n *NoopWindow) SetPositionLocked(bool)            {}
-func (n *NoopWindow) SetCollapsed(collapsed bool, expandedHeight int) (domain.WindowBounds, error) {
+func (n *NoopWindow) SetCollapsed(collapsed bool, style domain.CollapseStyle, expandedBounds domain.WindowBounds, dockSide string) (domain.WindowBounds, string, error) {
 	if collapsed {
-		n.bounds.Height = 44
+		if style == domain.CollapseStyleCapsule {
+			n.bounds.Width = 40
+			n.bounds.Height = 144
+		} else {
+			n.bounds.Height = 44
+		}
 	} else {
-		n.bounds.Height = expandedHeight
+		n.bounds = expandedBounds
 	}
+	if dockSide == "" {
+		dockSide = "right"
+	}
+	return n.bounds, dockSide, nil
+}
+func (n *NoopWindow) SetEdgePreview(open bool, expandedBounds domain.WindowBounds, _ string) (domain.WindowBounds, error) {
+	if open {
+		return expandedBounds, nil
+	}
+	return n.bounds, nil
+}
+func (n *NoopWindow) AnchorToCorner(_ domain.AnchorCorner) (domain.WindowBounds, error) {
 	return n.bounds, nil
 }
 func (n *NoopWindow) SetDarkMode(bool)                        {}
@@ -29,6 +46,10 @@ func (n *NoopWindow) ClampToWorkArea() (domain.WindowBounds, error) {
 }
 func (n *NoopWindow) IsSystemDarkTheme() bool { return true }
 func (n *NoopWindow) Close()                  {}
+
+type NoopShellOpener struct{}
+
+func (NoopShellOpener) OpenLink(string) error { return nil }
 
 type NoopTray struct{}
 

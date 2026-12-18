@@ -11,7 +11,10 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 
 	"pintodo/internal/app"
+	"pintodo/internal/domain"
+	"pintodo/internal/mcp"
 	"pintodo/internal/platform"
+	"pintodo/internal/storage"
 )
 
 //go:embed all:frontend/dist
@@ -21,6 +24,12 @@ var assets embed.FS
 var trayIconICO []byte
 
 func main() {
+	// Stdio MCP server mode: `PinTodo.exe --mcp` (no GUI / WebView2 init).
+	if hasFlag(os.Args[1:], "--mcp") {
+		runMCPMode()
+		return
+	}
+
 	// Parse optional --toast-action <uri> flag before starting Wails/WebView2.
 	cliAction, hasCLIAction := parseCLIAction(os.Args[1:])
 
@@ -39,25 +48,37 @@ func main() {
 	startIPCListener(application)
 
 	cfg := application.InitialSettings()
+	initWidth := cfg.Bounds.Width
 	initHeight := cfg.Bounds.Height
 	if cfg.Collapsed {
-		initHeight = 44
+		if cfg.CollapseStyle == domain.CollapseStyleCapsule {
+			initWidth = 40
+			initHeight = 148
+		} else {
+			initHeight = 44
+		}
 	}
 
 	err := wails.Run(&options.App{
 		Title:             app.WindowTitle,
-		Width:             cfg.Bounds.Width,
+		Width:             initWidth,
 		Height:            initHeight,
-		MinWidth:          300,
+		MinWidth:          36,
 		MinHeight:         44,
 		Frameless:         true,
-		AlwaysOnTop:       cfg.PinMode == "topmost",
+		AlwaysOnTop:       cfg.PinMode == domain.PinModeTopmost,
 		DisableResize:     false,
 		StartHidden:       false,
 		HideWindowOnClose: false,
 		BackgroundColour:  &options.RGBA{R: 0, G: 0, B: 0, A: 0},
 		AssetServer: &assetserver.Options{
 			Assets: assets,
+		},
+		DragAndDrop: &options.DragAndDrop{
+			EnableFileDrop:     true,
+			DisableWebViewDrop: false,
+			CSSDropProperty:    "--wails-drop-target",
+			CSSDropValue:       "drop",
 		},
 		OnStartup:     application.Startup,
 		OnDomReady:    application.DomReady,
@@ -76,6 +97,30 @@ func main() {
 	if err != nil {
 		log.Fatalf("wails run failed: %v", err)
 	}
+}
+
+func runMCPMode() {
+	appDir, err := storage.DefaultAppDataDir()
+	if err != nil {
+		appDir = "."
+	}
+	st := storage.NewStore()
+	cfg, _ := st.LoadSettings(storage.ResolveSettingsPath(appDir))
+	dataPath := storage.ResolveDataPath(cfg, appDir)
+
+	srv := mcp.NewServer(dataPath, st, nil, notifyPrimaryReload)
+	if err := srv.Serve(os.Stdin, os.Stdout); err != nil {
+		log.Fatalf("mcp server error: %v", err)
+	}
+}
+
+func hasFlag(args []string, flag string) bool {
+	for _, a := range args {
+		if a == flag {
+			return true
+		}
+	}
+	return false
 }
 
 func parseCLIAction(args []string) (platform.IPCAction, bool) {

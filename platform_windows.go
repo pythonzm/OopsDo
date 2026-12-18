@@ -43,6 +43,10 @@ func startIPCListener(application *app.App) {
 	}
 }
 
+func notifyPrimaryReload() {
+	_ = win32.ForwardToPrimaryInstance(platform.IPCAction{Action: "reload"})
+}
+
 func buildPlatformDeps(iconICO []byte) app.Deps {
 	return app.Deps{
 		Window:      win32.NewWindow(),
@@ -50,6 +54,7 @@ func buildPlatformDeps(iconICO []byte) app.Deps {
 		Hotkeys:     win32.NewHotkeyManager(),
 		AutoStarter: win32.NewAutoStarter(),
 		Notifier:    win32.NewToastNotifier(),
+		Shell:       win32.NewShellOpener(),
 		IconICO:     iconICO,
 	}
 }

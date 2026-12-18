@@ -11,7 +11,7 @@ import {
   arrayMove,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, SearchX } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import type { Task, TaskList as TaskListModel } from "../types";
 import { TaskRow } from "./TaskRow";
@@ -21,11 +21,19 @@ interface TaskListProps {
   list: TaskListModel;
   activeTasks: Task[];
   completedTasks: Task[];
+  isFiltered: boolean;
+  listNamesById?: Record<string, string>;
 }
 
-export function TaskList({ list, activeTasks, completedTasks }: TaskListProps) {
+export function TaskList({
+  list,
+  activeTasks,
+  completedTasks,
+  isFiltered,
+  listNamesById,
+}: TaskListProps) {
   const reorderTasks = useAppStore((s) => s.reorderTasks);
-  const canDrag = list.sortMode === "manual";
+  const canDrag = list.sortMode === "manual" && !isFiltered;
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -53,8 +61,17 @@ export function TaskList({ list, activeTasks, completedTasks }: TaskListProps) {
     <div className="thin-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-2">
       {activeTasks.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 py-10 text-center text-[var(--text-muted)]">
-          <CheckCircle2 className="h-8 w-8 opacity-40" />
-          <p className="text-xs">当前清单很清爽，在上方输入一条待办吧</p>
+          {isFiltered ? (
+            <>
+              <SearchX className="h-8 w-8 opacity-40" />
+              <p className="text-xs">没有匹配该关键词的待办</p>
+            </>
+          ) : (
+            <>
+              <CheckCircle2 className="h-8 w-8 opacity-40" />
+              <p className="text-xs">当前清单很清爽，在上方输入一条待办吧</p>
+            </>
+          )}
         </div>
       ) : canDrag ? (
         <DndContext
@@ -68,7 +85,12 @@ export function TaskList({ list, activeTasks, completedTasks }: TaskListProps) {
           >
             <div className="flex flex-col gap-1">
               {activeTasks.map((task) => (
-                <TaskRow key={task.id} task={task} draggable />
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  draggable
+                  listBadge={listNamesById?.[task.listId]}
+                />
               ))}
             </div>
           </SortableContext>
@@ -76,7 +98,12 @@ export function TaskList({ list, activeTasks, completedTasks }: TaskListProps) {
       ) : (
         <div className="flex flex-col gap-1">
           {activeTasks.map((task) => (
-            <TaskRow key={task.id} task={task} draggable={false} />
+            <TaskRow
+              key={task.id}
+              task={task}
+              draggable={false}
+              listBadge={listNamesById?.[task.listId]}
+            />
           ))}
         </div>
       )}

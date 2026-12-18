@@ -1,7 +1,9 @@
 import { create } from "zustand";
 import { getBackend } from "../lib/wailsBridge";
 import type {
+  AnchorCorner,
   BootstrapState,
+  CollapseStyle,
   CreateTaskInput,
   HotkeyConfig,
   HotkeyResult,
@@ -16,11 +18,15 @@ import type {
 const DEFAULT_SETTINGS: Settings = {
   schemaVersion: 1,
   bounds: { x: 80, y: 80, width: 360, height: 540 },
+  expandedBounds: { x: 80, y: 80, width: 360, height: 540 },
   expandedHeight: 540,
   pinMode: "desktop",
   positionLocked: false,
   collapsed: false,
+  collapseStyle: "bar",
+  dockSide: "right",
   opacity: 0.78,
+  focusOpaque: true,
   theme: "system",
   hotkeys: { quickAdd: "Ctrl+Alt+N", togglePin: "Ctrl+Alt+P" },
   autoStart: false,
@@ -51,9 +57,15 @@ interface AppStore {
   systemDark: boolean;
   warning: string;
   toastBanner: string;
+  toastCanUndo: boolean;
+  canUndo: boolean;
   hotkeyStatus: HotkeyResult;
   expandedTaskId: string | null;
   settingsOpen: boolean;
+  searchOpen: boolean;
+  searchQuery: string;
+  searchAllLists: boolean;
+  edgePreviewOpen: boolean;
   quickAddFocusTick: number;
 
   init(): Promise<void>;
@@ -62,9 +74,13 @@ interface AppStore {
   setSystemDark(dark: boolean): void;
   setExpandedTaskId(id: string | null): void;
   setSettingsOpen(open: boolean): void;
+  setSearchOpen(open: boolean): void;
+  setSearchQuery(query: string): void;
+  setSearchAllLists(all: boolean): void;
   triggerQuickAddFocus(): void;
-  showBanner(msg: string): void;
+  showBanner(msg: string, withUndo?: boolean): void;
   dismissWarning(): Promise<void>;
+  undo(): Promise<void>;
 
   // Lists
   createList(name: string): Promise<void>;
@@ -75,12 +91,21 @@ interface AppStore {
 
   // Tasks
   createTask(input: CreateTaskInput): Promise<void>;
+  batchCreateTasks(inputs: CreateTaskInput[]): Promise<void>;
   updateTask(taskId: string, input: UpdateTaskInput): Promise<void>;
   setTaskCompleted(taskId: string, completed: boolean): Promise<void>;
   deleteTask(taskId: string): Promise<void>;
   clearCompleted(listId: string): Promise<void>;
+  rescheduleOverdue(listId: string, targetDay: "today" | "tomorrow"): Promise<void>;
   reorderTasks(listId: string, orderedIds: string[]): Promise<void>;
   snoozeTask(taskId: string, minutes: number): Promise<void>;
+
+  // Links / File drops
+  addTaskLink(taskId: string, label: string, target: string): Promise<void>;
+  deleteTaskLink(taskId: string, linkId: string): Promise<void>;
+  openLink(target: string): Promise<void>;
+  pickAndAttachFile(taskId: string): Promise<void>;
+  handleFilesDropped(paths: string[]): Promise<void>;
 
   // Subtasks
   addSubtask(taskId: string, title: string): Promise<void>;
@@ -93,7 +118,11 @@ interface AppStore {
   setPinMode(mode: PinMode): Promise<void>;
   togglePositionLock(): Promise<void>;
   toggleCollapse(): Promise<void>;
+  setCollapseStyle(style: CollapseStyle): Promise<void>;
+  setEdgePreview(open: boolean): Promise<void>;
+  anchorCorner(corner: AnchorCorner): Promise<void>;
   setOpacity(opacity: number): Promise<void>;
+  setFocusOpaque(enabled: boolean): Promise<void>;
   setTheme(theme: ThemeMode): Promise<void>;
   setAutoStart(enabled: boolean): Promise<void>;
   updateHotkeys(cfg: HotkeyConfig): Promise<void>;
@@ -116,6 +145,7 @@ function applyBootstrap(set: (partial: Partial<AppStore>) => void, b: BootstrapS
     systemDark: b.systemDark,
     warning: b.warning ?? "",
     hotkeyStatus: b.hotkeyStatus ?? {},
+    canUndo: Boolean(b.canUndo),
   });
 }
 
@@ -127,9 +157,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
   systemDark: true,
   warning: "",
   toastBanner: "",
+  toastCanUndo: false,
+  canUndo: false,
   hotkeyStatus: {},
   expandedTaskId: null,
   settingsOpen: false,
+  searchOpen: false,
+  searchQuery: "",
+  searchAllLists: false,
+  edgePreviewOpen: false,
   quickAddFocusTick: 0,
 
   async init() {
@@ -147,18 +183,49 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setSystemDark: (systemDark) => set({ systemDark }),
   setExpandedTaskId: (expandedTaskId) => set({ expandedTaskId }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
-  triggerQuickAddFocus: () => set((s) => ({ quickAddFocusTick: s.quickAddFocusTick + 1, settingsOpen: false })),
+  setSearchOpen: (searchOpen) =>
+    set((s) => ({
+      searchOpen,
+      searchQuery: searchOpen ? s.searchQuery : "",
+    })),
+  setSearchQuery: (searchQuery) => set({ searchQuery }),
+  setSearchAllLists: (searchAllLists) => set({ searchAllLists }),
+  triggerQuickAddFocus: () =>
+    set((s) => ({
+      quickAddFocusTick: s.quickAddFocusTick + 1,
+      settingsOpen: false,
+    })),
 
-  showBanner(msg: string) {
+  showBanner(msg: string, withUndo = false) {
     if (bannerTimer) window.clearTimeout(bannerTimer);
-    set({ toastBanner: msg });
-    bannerTimer = window.setTimeout(() => set({ toastBanner: "" }), 3200);
+    set({ toastBanner: msg, toastCanUndo: withUndo });
+    bannerTimer = window.setTimeout(
+      () => set({ toastBanner: "", toastCanUndo: false }),
+      withUndo ? 5000 : 3200,
+    );
   },
 
   async dismissWarning() {
     set({ warning: "" });
     const api = getBackend();
     if (api) await api.DismissWarning();
+  },
+
+  async undo() {
+    const api = getBackend();
+    if (!api) return;
+    try {
+      const res = await api.Undo();
+      set({
+        workspace: res.workspace,
+        canUndo: res.canUndo,
+        toastBanner: "",
+        toastCanUndo: false,
+      });
+      get().showBanner(`已撤销：${res.undoneLabel}`);
+    } catch {
+      // Nothing to undo
+    }
   },
 
   async createList(name) {
@@ -188,7 +255,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
     if (!api) return;
     try {
       const ws = await api.DeleteList(listId);
-      set({ workspace: ws });
+      set({ workspace: ws, canUndo: true });
+      get().showBanner("已删除列表", true);
     } catch (e) {
       get().showBanner(String(e));
     }
@@ -231,6 +299,18 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
   },
 
+  async batchCreateTasks(inputs) {
+    const api = getBackend();
+    if (!api || inputs.length === 0) return;
+    try {
+      const ws = await api.BatchCreateTasks(inputs);
+      set({ workspace: ws, canUndo: true });
+      get().showBanner(`已批量添加 ${inputs.length} 条待办`, true);
+    } catch (e) {
+      get().showBanner(String(e));
+    }
+  },
+
   async updateTask(taskId, input) {
     const api = getBackend();
     if (!api) return;
@@ -249,8 +329,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const ws = await api.SetTaskCompleted(taskId, completed);
       set((s) => ({
         workspace: ws,
+        canUndo: true,
         expandedTaskId: completed && s.expandedTaskId === taskId ? null : s.expandedTaskId,
       }));
+      if (completed) {
+        get().showBanner("已完成 1 条待办", true);
+      }
     } catch (e) {
       get().showBanner(String(e));
     }
@@ -263,8 +347,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const ws = await api.DeleteTask(taskId);
       set((s) => ({
         workspace: ws,
+        canUndo: true,
         expandedTaskId: s.expandedTaskId === taskId ? null : s.expandedTaskId,
       }));
+      get().showBanner("已删除任务", true);
     } catch (e) {
       get().showBanner(String(e));
     }
@@ -275,7 +361,25 @@ export const useAppStore = create<AppStore>((set, get) => ({
     if (!api) return;
     try {
       const ws = await api.ClearCompleted(listId);
-      set({ workspace: ws });
+      set({ workspace: ws, canUndo: true });
+      get().showBanner("已清空已完成任务", true);
+    } catch (e) {
+      get().showBanner(String(e));
+    }
+  },
+
+  async rescheduleOverdue(listId, targetDay) {
+    const api = getBackend();
+    if (!api) return;
+    try {
+      const res = await api.RescheduleOverdue(listId, targetDay);
+      set({ workspace: res.workspace, canUndo: res.count > 0 || get().canUndo });
+      if (res.count > 0) {
+        get().showBanner(
+          `已将 ${res.count} 条过期任务顺延到${targetDay === "tomorrow" ? "明天" : "今天"}`,
+          true,
+        );
+      }
     } catch (e) {
       get().showBanner(String(e));
     }
@@ -283,7 +387,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   async reorderTasks(listId, orderedIds) {
     const api = getBackend();
-    // Optimistic reorder in store for zero-jank drop animation
     set((s) => {
       const pos = new Map(orderedIds.map((id, idx) => [id, idx]));
       const tasks = s.workspace.tasks.map((t) =>
@@ -309,6 +412,95 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const ws = await api.SnoozeTask(taskId, minutes);
       set({ workspace: ws });
       get().showBanner(`已延后 ${minutes} 分钟提醒`);
+    } catch (e) {
+      get().showBanner(String(e));
+    }
+  },
+
+  async addTaskLink(taskId, label, target) {
+    const api = getBackend();
+    if (!api) return;
+    try {
+      const ws = await api.AddTaskLink(taskId, label, target);
+      set({ workspace: ws });
+    } catch (e) {
+      get().showBanner(String(e));
+    }
+  },
+
+  async deleteTaskLink(taskId, linkId) {
+    const api = getBackend();
+    if (!api) return;
+    try {
+      const ws = await api.DeleteTaskLink(taskId, linkId);
+      set({ workspace: ws, canUndo: true });
+      get().showBanner("已移除关联链接", true);
+    } catch (e) {
+      get().showBanner(String(e));
+    }
+  },
+
+  async openLink(target) {
+    const api = getBackend();
+    if (!api) return;
+    try {
+      await api.OpenLink(target);
+    } catch (e) {
+      get().showBanner(String(e));
+    }
+  },
+
+  async pickAndAttachFile(taskId) {
+    const api = getBackend();
+    if (!api) return;
+    try {
+      const path = await api.PickAttachmentFile();
+      if (!path) return;
+      const ws = await api.AddTaskLink(taskId, "", path);
+      set({ workspace: ws });
+      get().showBanner("已关联本地文件");
+    } catch (e) {
+      get().showBanner(String(e));
+    }
+  },
+
+  async handleFilesDropped(paths) {
+    const api = getBackend();
+    if (!api || paths.length === 0) return;
+    const expanded = get().expandedTaskId;
+    try {
+      if (expanded) {
+        let ws = get().workspace;
+        for (const p of paths) {
+          ws = await api.AddTaskLink(expanded, "", p);
+        }
+        set({ workspace: ws });
+        get().showBanner(`已将 ${paths.length} 个文件关联到当前任务`);
+      } else {
+        const listId = get().workspace.activeListId;
+        for (const p of paths) {
+          const base = p.replace(/\\/g, "/").split("/").filter(Boolean).pop() || p;
+          const wsAfterCreate = await api.CreateTask({
+            listId,
+            title: `处理文件：${base}`,
+            priority: "medium",
+            notes: "",
+            reminderEnabled: false,
+            leadMinutes: 0,
+          });
+          // Find the newly created task (order 0 in active list) and attach the file path
+          const created = wsAfterCreate.tasks.find(
+            (t) => t.listId === listId && !t.completed && t.order === 0,
+          );
+          if (created) {
+            const wsWithLink = await api.AddTaskLink(created.id, base, p);
+            set({ workspace: wsWithLink });
+          } else {
+            set({ workspace: wsAfterCreate });
+          }
+        }
+        get().showBanner(`已从拖入文件创建 ${paths.length} 条待办`);
+      }
     } catch (e) {
       get().showBanner(String(e));
     }
@@ -383,7 +575,38 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const api = getBackend();
     if (!api) return;
     const cfg = await api.ToggleCollapse();
-    set({ settings: cfg, settingsOpen: false });
+    set({ settings: cfg, settingsOpen: false, edgePreviewOpen: false });
+  },
+
+  async setCollapseStyle(style) {
+    const api = getBackend();
+    set((s) => ({ settings: { ...s.settings, collapseStyle: style } }));
+    if (!api) return;
+    const cfg = await api.SetCollapseStyle(style);
+    set({ settings: cfg, edgePreviewOpen: false });
+  },
+
+  async setEdgePreview(open) {
+    const s = get();
+    if (!s.settings.collapsed || s.settings.collapseStyle !== "capsule") return;
+    if (s.edgePreviewOpen === open) return;
+    set({ edgePreviewOpen: open });
+    const api = getBackend();
+    if (api) {
+      await api.SetEdgePreview(open);
+    }
+  },
+
+  async anchorCorner(corner) {
+    const api = getBackend();
+    if (!api) return;
+    try {
+      const cfg = await api.AnchorCorner(corner);
+      set({ settings: cfg, edgePreviewOpen: false });
+      get().showBanner("已对齐到指定屏幕位置");
+    } catch (e) {
+      get().showBanner(String(e));
+    }
   },
 
   async setOpacity(opacity) {
@@ -391,6 +614,14 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const api = getBackend();
     if (!api) return;
     const cfg = await api.SetOpacity(opacity);
+    set({ settings: cfg });
+  },
+
+  async setFocusOpaque(enabled) {
+    set((s) => ({ settings: { ...s.settings, focusOpaque: enabled } }));
+    const api = getBackend();
+    if (!api) return;
+    const cfg = await api.SetFocusOpaque(enabled);
     set({ settings: cfg });
   },
 

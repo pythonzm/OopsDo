@@ -1,5 +1,15 @@
 import { useEffect, useState } from "react";
-import { Bell, Check, Clock, Plus, Trash2, X } from "lucide-react";
+import {
+  Bell,
+  Check,
+  Clock,
+  ExternalLink,
+  FolderPlus,
+  Link2,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { fromLocalDateTimeInput, toLocalDateTimeInput } from "../lib/sortTasks";
 import { useAppStore } from "../store/useAppStore";
 import type { Priority, Task } from "../types";
@@ -24,11 +34,16 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
   const addSubtask = useAppStore((s) => s.addSubtask);
   const toggleSubtask = useAppStore((s) => s.toggleSubtask);
   const deleteSubtask = useAppStore((s) => s.deleteSubtask);
+  const addTaskLink = useAppStore((s) => s.addTaskLink);
+  const deleteTaskLink = useAppStore((s) => s.deleteTaskLink);
+  const openLink = useAppStore((s) => s.openLink);
+  const pickAndAttachFile = useAppStore((s) => s.pickAndAttachFile);
 
   const [title, setTitle] = useState(task.title);
   const [notes, setNotes] = useState(task.notes);
   const [dueLocal, setDueLocal] = useState(toLocalDateTimeInput(task.dueAt));
   const [newSubTitle, setNewSubTitle] = useState("");
+  const [newLinkTarget, setNewLinkTarget] = useState("");
 
   useEffect(() => {
     setTitle(task.title);
@@ -68,11 +83,20 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
     setNewSubTitle("");
   };
 
+  const handleAddLink = async () => {
+    const trimmed = newLinkTarget.trim();
+    if (!trimmed) return;
+    await addTaskLink(task.id, "", trimmed);
+    setNewLinkTarget("");
+  };
+
   const priorities: { value: Priority; label: string; active: string }[] = [
     { value: "high", label: "高", active: "bg-rose-500/25 text-rose-300 border-rose-400/50" },
     { value: "medium", label: "中", active: "bg-amber-500/25 text-amber-300 border-amber-400/50" },
     { value: "low", label: "低", active: "bg-slate-500/25 text-slate-300 border-slate-400/50" },
   ];
+
+  const links = task.links ?? [];
 
   return (
     <div className="space-y-2.5 border-t border-[var(--border-subtle)] px-2.5 py-2.5 text-xs">
@@ -174,6 +198,66 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
             )}
           </div>
         )}
+      </div>
+
+      {/* Links & Local File Attachments */}
+      <div className="space-y-1">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] text-[var(--text-secondary)]">
+            关联链接 / 本地文件（可直接拖入文件）
+          </span>
+          <button
+            type="button"
+            onClick={() => void pickAndAttachFile(task.id)}
+            title="选择本地文件关联到此待办"
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+          >
+            <FolderPlus className="h-3 w-3" />
+            <span>选择文件</span>
+          </button>
+        </div>
+
+        {links.map((lnk) => (
+          <div
+            key={lnk.id}
+            className="flex items-center gap-1.5 rounded bg-[var(--panel-hover)]/70 px-1.5 py-1"
+          >
+            <Link2 className="h-3 w-3 shrink-0 text-[var(--accent)]" />
+            <button
+              type="button"
+              onClick={() => void openLink(lnk.target)}
+              title={lnk.target}
+              className="flex min-w-0 flex-1 items-center gap-1 text-left text-[11px] text-[var(--accent)] hover:underline"
+            >
+              <span className="truncate">{lnk.label}</span>
+              <ExternalLink className="h-2.5 w-2.5 shrink-0 opacity-70" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void deleteTaskLink(task.id, lnk.id)}
+              className="rounded p-0.5 text-[var(--text-muted)] hover:text-rose-400"
+              title="移除关联"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        ))}
+
+        <div className="flex items-center gap-1 rounded-md border border-dashed border-[var(--border-subtle)] px-1.5 py-1">
+          <Link2 className="h-3 w-3 text-[var(--text-muted)]" />
+          <input
+            value={newLinkTarget}
+            onChange={(e) => setNewLinkTarget(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void handleAddLink();
+              }
+            }}
+            placeholder="粘贴 https:// 链接或本地路径，按 Enter..."
+            className="min-w-0 flex-1 bg-transparent text-[11px] outline-none placeholder:text-[var(--text-muted)]"
+          />
+        </div>
       </div>
 
       {/* Subtasks */}

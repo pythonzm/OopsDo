@@ -78,6 +78,36 @@ func (t ThemeMode) Valid() bool {
 	return t == ThemeSystem || t == ThemeDark || t == ThemeLight
 }
 
+type CollapseStyle string
+
+const (
+	CollapseStyleBar     CollapseStyle = "bar"
+	CollapseStyleCapsule CollapseStyle = "capsule"
+)
+
+func (c CollapseStyle) Valid() bool {
+	return c == CollapseStyleBar || c == CollapseStyleCapsule
+}
+
+type AnchorCorner string
+
+const (
+	AnchorTopLeft     AnchorCorner = "top-left"
+	AnchorTopRight    AnchorCorner = "top-right"
+	AnchorBottomLeft  AnchorCorner = "bottom-left"
+	AnchorBottomRight AnchorCorner = "bottom-right"
+	AnchorCenter      AnchorCorner = "center"
+)
+
+func (a AnchorCorner) Valid() bool {
+	switch a {
+	case AnchorTopLeft, AnchorTopRight, AnchorBottomLeft, AnchorBottomRight, AnchorCenter:
+		return true
+	default:
+		return false
+	}
+}
+
 type WorkspaceData struct {
 	SchemaVersion int        `json:"schemaVersion"`
 	ActiveListID  string     `json:"activeListId"`
@@ -94,6 +124,12 @@ type TaskList struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
+type TaskLink struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Target string `json:"target"`
+}
+
 type Task struct {
 	ID          string     `json:"id"`
 	ListID      string     `json:"listId"`
@@ -103,6 +139,7 @@ type Task struct {
 	Priority    Priority   `json:"priority"`
 	Notes       string     `json:"notes"`
 	Subtasks    []Subtask  `json:"subtasks"`
+	Links       []TaskLink `json:"links,omitempty"`
 	DueAt       *time.Time `json:"dueAt,omitempty"`
 	Reminder    Reminder   `json:"reminder"`
 	Order       int        `json:"order"`
@@ -138,33 +175,42 @@ type HotkeyConfig struct {
 }
 
 type Settings struct {
-	SchemaVersion  int          `json:"schemaVersion"`
-	Bounds         WindowBounds `json:"bounds"`
-	ExpandedHeight int          `json:"expandedHeight"`
-	PinMode        PinMode      `json:"pinMode"`
-	PositionLocked bool         `json:"positionLocked"`
-	Collapsed      bool         `json:"collapsed"`
-	Opacity        float64      `json:"opacity"`
-	Theme          ThemeMode    `json:"theme"`
-	Hotkeys        HotkeyConfig `json:"hotkeys"`
-	AutoStart      bool         `json:"autoStart"`
-	DataPath       string       `json:"dataPath"`
+	SchemaVersion  int           `json:"schemaVersion"`
+	Bounds         WindowBounds  `json:"bounds"`
+	ExpandedBounds WindowBounds  `json:"expandedBounds"`
+	ExpandedHeight int           `json:"expandedHeight"`
+	PinMode        PinMode       `json:"pinMode"`
+	PositionLocked bool          `json:"positionLocked"`
+	Collapsed      bool          `json:"collapsed"`
+	CollapseStyle  CollapseStyle `json:"collapseStyle"`
+	DockSide       string        `json:"dockSide"` // "left" | "right"
+	Opacity        float64       `json:"opacity"`
+	FocusOpaque    bool          `json:"focusOpaque"`
+	Theme          ThemeMode     `json:"theme"`
+	Hotkeys        HotkeyConfig  `json:"hotkeys"`
+	AutoStart      bool          `json:"autoStart"`
+	DataPath       string        `json:"dataPath"`
 }
 
 func DefaultSettings() Settings {
+	defBounds := WindowBounds{
+		X:      80,
+		Y:      80,
+		Width:  360,
+		Height: 540,
+	}
 	return Settings{
-		SchemaVersion: SettingsSchemaVersion,
-		Bounds: WindowBounds{
-			X:      80,
-			Y:      80,
-			Width:  360,
-			Height: 540,
-		},
+		SchemaVersion:  SettingsSchemaVersion,
+		Bounds:         defBounds,
+		ExpandedBounds: defBounds,
 		ExpandedHeight: 540,
 		PinMode:        PinModeDesktop,
 		PositionLocked: false,
 		Collapsed:      false,
+		CollapseStyle:  CollapseStyleBar,
+		DockSide:       "right",
 		Opacity:        0.78,
+		FocusOpaque:    true,
 		Theme:          ThemeSystem,
 		Hotkeys: HotkeyConfig{
 			QuickAdd:  "Ctrl+Alt+N",
@@ -190,7 +236,7 @@ func NormalizeSettings(s Settings) Settings {
 	if s.SchemaVersion <= 0 {
 		s.SchemaVersion = SettingsSchemaVersion
 	}
-	if s.Bounds.Width < 300 {
+	if s.Bounds.Width < 36 {
 		s.Bounds.Width = def.Bounds.Width
 	}
 	if s.Bounds.Height < 44 {
@@ -203,8 +249,26 @@ func NormalizeSettings(s Settings) Settings {
 			s.ExpandedHeight = def.ExpandedHeight
 		}
 	}
+	if s.ExpandedBounds.Width < 300 || s.ExpandedBounds.Height < 260 {
+		if !s.Collapsed && s.Bounds.Width >= 300 && s.Bounds.Height >= 260 {
+			s.ExpandedBounds = s.Bounds
+		} else {
+			s.ExpandedBounds = WindowBounds{
+				X:      s.Bounds.X,
+				Y:      s.Bounds.Y,
+				Width:  def.Bounds.Width,
+				Height: s.ExpandedHeight,
+			}
+		}
+	}
 	if !s.PinMode.Valid() {
 		s.PinMode = def.PinMode
+	}
+	if !s.CollapseStyle.Valid() {
+		s.CollapseStyle = def.CollapseStyle
+	}
+	if s.DockSide != "left" && s.DockSide != "right" {
+		s.DockSide = def.DockSide
 	}
 	if s.Opacity == 0 {
 		s.Opacity = def.Opacity

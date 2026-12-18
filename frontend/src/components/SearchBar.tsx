@@ -1,0 +1,55 @@
+import { useEffect, useRef } from "react";
+import { Search, X } from "lucide-react";
+import { useAppStore } from "../store/useAppStore";
+
+export function SearchBar() {
+  const searchQuery = useAppStore((s) => s.searchQuery);
+  const searchAllLists = useAppStore((s) => s.searchAllLists);
+  const setSearchQuery = useAppStore((s) => s.setSearchQuery);
+  const setSearchAllLists = useAppStore((s) => s.setSearchAllLists);
+  const setSearchOpen = useAppStore((s) => s.setSearchOpen);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, []);
+
+  return (
+    <div className="flex shrink-0 items-center gap-1.5 border-b border-[var(--border-subtle)] bg-[var(--panel-elevated)] px-2.5 py-1.5">
+      <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+      <input
+        ref={inputRef}
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setSearchOpen(false);
+          }
+        }}
+        placeholder="搜索标题、备注、子任务或链接..."
+        className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-[var(--text-muted)]"
+      />
+      <button
+        type="button"
+        onClick={() => setSearchAllLists(!searchAllLists)}
+        title={searchAllLists ? "当前搜索全部列表" : "当前仅搜索本列表"}
+        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] transition-colors ${
+          searchAllLists
+            ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+            : "bg-[var(--panel-hover)] text-[var(--text-secondary)]"
+        }`}
+      >
+        {searchAllLists ? "全部列表" : "当前列表"}
+      </button>
+      <button
+        type="button"
+        onClick={() => setSearchOpen(false)}
+        title="关闭搜索 (Esc)"
+        className="rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--panel-hover)] hover:text-[var(--text-primary)]"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+}

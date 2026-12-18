@@ -19,6 +19,18 @@ type BootstrapState struct {
 	SystemDark       bool                  `json:"systemDark"`
 	Warning          string                `json:"warning,omitempty"`
 	HotkeyStatus     platform.HotkeyResult `json:"hotkeyStatus"`
+	CanUndo          bool                  `json:"canUndo"`
+}
+
+type UndoResponse struct {
+	Workspace   domain.WorkspaceData `json:"workspace"`
+	UndoneLabel string               `json:"undoneLabel"`
+	CanUndo     bool                 `json:"canUndo"`
+}
+
+type RescheduleResponse struct {
+	Workspace domain.WorkspaceData `json:"workspace"`
+	Count     int                  `json:"count"`
 }
 
 type HotkeyUpdateResponse struct {
@@ -50,7 +62,25 @@ func (a *App) Bootstrap() BootstrapState {
 		SystemDark:       sysDark,
 		Warning:          warn,
 		HotkeyStatus:     hk,
+		CanUndo:          a.svc.CanUndo(),
 	}
+}
+
+func (a *App) Undo() (UndoResponse, error) {
+	ws, label, err := a.svc.Undo()
+	if err != nil {
+		return UndoResponse{}, err
+	}
+	if err := a.persistWorkspace(); err != nil {
+		return UndoResponse{}, err
+	}
+	a.scheduler.Reschedule()
+	a.emit(EventWorkspaceUpdated, ws)
+	return UndoResponse{
+		Workspace:   ws,
+		UndoneLabel: label,
+		CanUndo:     a.svc.CanUndo(),
+	}, nil
 }
 
 func (a *App) DismissWarning() {
@@ -135,6 +165,72 @@ func (a *App) CreateTask(in domain.CreateTaskInput) (domain.WorkspaceData, error
 	snap := a.svc.Snapshot()
 	a.emit(EventWorkspaceUpdated, snap)
 	return snap, nil
+}
+
+func (a *App) BatchCreateTasks(inputs []domain.CreateTaskInput) (domain.WorkspaceData, error) {
+	if _, err := a.svc.BatchCreateTasks(inputs); err != nil {
+		return domain.WorkspaceData{}, err
+	}
+	if err := a.persistWorkspace(); err != nil {
+		return domain.WorkspaceData{}, err
+	}
+	a.scheduler.Reschedule()
+	snap := a.svc.Snapshot()
+	a.emit(EventWorkspaceUpdated, snap)
+	return snap, nil
+}
+
+func (a *App) RescheduleOverdue(listID, targetDay string) (RescheduleResponse, error) {
+	count, err := a.svc.RescheduleOverdue(listID, targetDay)
+	if err != nil {
+		return RescheduleResponse{}, err
+	}
+	if count > 0 {
+		if err := a.persistWorkspace(); err != nil {
+			return RescheduleResponse{}, err
+		}
+		a.scheduler.Reschedule()
+	}
+	snap := a.svc.Snapshot()
+	a.emit(EventWorkspaceUpdated, snap)
+	return RescheduleResponse{Workspace: snap, Count: count}, nil
+}
+
+func (a *App) AddTaskLink(taskID, label, target string) (domain.WorkspaceData, error) {
+	if _, err := a.svc.AddTaskLink(taskID, label, target); err != nil {
+		return domain.WorkspaceData{}, err
+	}
+	if err := a.persistWorkspace(); err != nil {
+		return domain.WorkspaceData{}, err
+	}
+	snap := a.svc.Snapshot()
+	a.emit(EventWorkspaceUpdated, snap)
+	return snap, nil
+}
+
+func (a *App) DeleteTaskLink(taskID, linkID string) (domain.WorkspaceData, error) {
+	if _, err := a.svc.DeleteTaskLink(taskID, linkID); err != nil {
+		return domain.WorkspaceData{}, err
+	}
+	if err := a.persistWorkspace(); err != nil {
+		return domain.WorkspaceData{}, err
+	}
+	snap := a.svc.Snapshot()
+	a.emit(EventWorkspaceUpdated, snap)
+	return snap, nil
+}
+
+func (a *App) OpenLink(target string) error {
+	if a.deps.Shell == nil {
+		return nil
+	}
+	return a.deps.Shell.OpenLink(target)
+}
+
+func (a *App) PickAttachmentFile() (string, error) {
+	return wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "选择要关联到待办的文件",
+	})
 }
 
 func (a *App) UpdateTask(taskID string, in domain.UpdateTaskInput) (domain.WorkspaceData, error) {
@@ -330,17 +426,98 @@ func (a *App) ToggleCollapse() (domain.Settings, error) {
 	nextCollapsed := !cfg.Collapsed
 
 	if nextCollapsed && a.deps.Window != nil {
-		if cur, err := a.deps.Window.GetBounds(); err == nil && cur.Height >= 260 {
+		if cur, err := a.deps.Window.GetBounds(); err == nil && cur.Width >= 300 && cur.Height >= 260 {
 			cfg.ExpandedHeight = cur.Height
+			cfg.ExpandedBounds = cur
 		}
 	}
 	cfg.Collapsed = nextCollapsed
 
+	a.mu.Lock()
+	a.edgePreview = false
+	a.mu.Unlock()
+
 	if a.deps.Window != nil {
-		if newBounds, err := a.deps.Window.SetCollapsed(nextCollapsed, cfg.ExpandedHeight); err == nil {
+		if newBounds, side, err := a.deps.Window.SetCollapsed(nextCollapsed, cfg.CollapseStyle, cfg.ExpandedBounds, cfg.DockSide); err == nil {
 			cfg.Bounds = newBounds
+			if side != "" {
+				cfg.DockSide = side
+			}
 		}
 	}
+	if err := a.persistSettings(cfg); err != nil {
+		return domain.Settings{}, err
+	}
+	return cfg, nil
+}
+
+func (a *App) SetCollapseStyle(style string) (domain.Settings, error) {
+	cs := domain.CollapseStyle(style)
+	if !cs.Valid() {
+		return domain.Settings{}, fmt.Errorf("invalid collapse style: %s", style)
+	}
+	cfg := a.InitialSettings()
+	cfg.CollapseStyle = cs
+	if cfg.Collapsed && a.deps.Window != nil {
+		if newBounds, side, err := a.deps.Window.SetCollapsed(true, cs, cfg.ExpandedBounds, cfg.DockSide); err == nil {
+			cfg.Bounds = newBounds
+			if side != "" {
+				cfg.DockSide = side
+			}
+		}
+	}
+	if err := a.persistSettings(cfg); err != nil {
+		return domain.Settings{}, err
+	}
+	return cfg, nil
+}
+
+func (a *App) SetEdgePreview(open bool) error {
+	cfg := a.InitialSettings()
+	if !cfg.Collapsed || cfg.CollapseStyle != domain.CollapseStyleCapsule {
+		return nil
+	}
+	a.mu.Lock()
+	a.edgePreview = open
+	a.mu.Unlock()
+	if a.deps.Window != nil {
+		_, err := a.deps.Window.SetEdgePreview(open, cfg.ExpandedBounds, cfg.DockSide)
+		return err
+	}
+	return nil
+}
+
+func (a *App) AnchorCorner(corner string) (domain.Settings, error) {
+	ac := domain.AnchorCorner(corner)
+	if !ac.Valid() {
+		return domain.Settings{}, fmt.Errorf("invalid anchor corner: %s", corner)
+	}
+	cfg := a.InitialSettings()
+	if cfg.Collapsed {
+		var err error
+		cfg, err = a.ToggleCollapse()
+		if err != nil {
+			return domain.Settings{}, err
+		}
+	}
+	if a.deps.Window != nil {
+		b, err := a.deps.Window.AnchorToCorner(ac)
+		if err != nil {
+			return domain.Settings{}, err
+		}
+		cfg.Bounds = b
+		cfg.ExpandedBounds = b
+		cfg.ExpandedHeight = b.Height
+	}
+	if err := a.persistSettings(cfg); err != nil {
+		return domain.Settings{}, err
+	}
+	return cfg, nil
+}
+
+func (a *App) SetFocusOpaque(enabled bool) (domain.Settings, error) {
+	cfg := a.InitialSettings()
+	cfg.FocusOpaque = enabled
 	if err := a.persistSettings(cfg); err != nil {
 		return domain.Settings{}, err
 	}

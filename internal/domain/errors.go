@@ -14,4 +14,7 @@ var (
 	ErrSortModeNotManual    = errors.New("reordering tasks is only allowed in manual sort mode")
 	ErrTaskAlreadyCompleted = errors.New("cannot snooze a completed task")
 	ErrInvalidSnooze        = errors.New("snooze duration must be positive")
+	ErrNothingToUndo        = errors.New("nothing to undo")
+	ErrInvalidLink          = errors.New("link target cannot be empty")
+	ErrLinkNotFound         = errors.New("link not found")
 )

@@ -4,7 +4,9 @@ import type {
   HotkeyConfig,
   HotkeyUpdateResponse,
   PickPathResult,
+  RescheduleResponse,
   Settings,
+  UndoResponse,
   UpdateTaskInput,
   WorkspaceData,
 } from "../types";
@@ -12,18 +14,25 @@ import type {
 interface GoAppBindings {
   Bootstrap(): Promise<BootstrapState>;
   DismissWarning(): Promise<void>;
+  Undo(): Promise<UndoResponse>;
   CreateList(name: string): Promise<WorkspaceData>;
   RenameList(listID: string, name: string): Promise<WorkspaceData>;
   DeleteList(listID: string): Promise<WorkspaceData>;
   SetActiveList(listID: string): Promise<WorkspaceData>;
   SetListSortMode(listID: string, mode: string): Promise<WorkspaceData>;
   CreateTask(input: CreateTaskInput): Promise<WorkspaceData>;
+  BatchCreateTasks(inputs: CreateTaskInput[]): Promise<WorkspaceData>;
   UpdateTask(taskID: string, input: UpdateTaskInput): Promise<WorkspaceData>;
   SetTaskCompleted(taskID: string, completed: boolean): Promise<WorkspaceData>;
   DeleteTask(taskID: string): Promise<WorkspaceData>;
   ClearCompleted(listID: string): Promise<WorkspaceData>;
+  RescheduleOverdue(listID: string, targetDay: string): Promise<RescheduleResponse>;
   ReorderTasks(listID: string, orderedIDs: string[]): Promise<WorkspaceData>;
   SnoozeTask(taskID: string, minutes: number): Promise<WorkspaceData>;
+  AddTaskLink(taskID: string, label: string, target: string): Promise<WorkspaceData>;
+  DeleteTaskLink(taskID: string, linkID: string): Promise<WorkspaceData>;
+  OpenLink(target: string): Promise<void>;
+  PickAttachmentFile(): Promise<string>;
   AddSubtask(taskID: string, title: string): Promise<WorkspaceData>;
   ToggleSubtask(taskID: string, subtaskID: string, completed: boolean): Promise<WorkspaceData>;
   UpdateSubtaskTitle(taskID: string, subtaskID: string, title: string): Promise<WorkspaceData>;
@@ -33,7 +42,11 @@ interface GoAppBindings {
   SetPinMode(mode: string): Promise<Settings>;
   TogglePositionLock(): Promise<Settings>;
   ToggleCollapse(): Promise<Settings>;
+  SetCollapseStyle(style: string): Promise<Settings>;
+  SetEdgePreview(open: boolean): Promise<void>;
+  AnchorCorner(corner: string): Promise<Settings>;
   SetOpacity(opacity: number): Promise<Settings>;
+  SetFocusOpaque(enabled: boolean): Promise<Settings>;
   SetTheme(theme: string): Promise<Settings>;
   SetAutoStart(enabled: boolean): Promise<Settings>;
   UpdateHotkeys(cfg: HotkeyConfig): Promise<HotkeyUpdateResponse>;

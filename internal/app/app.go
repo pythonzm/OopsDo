@@ -23,6 +23,7 @@ type Deps struct {
 	Hotkeys     platform.HotkeyManager
 	AutoStarter platform.AutoStarter
 	Notifier    platform.Notifier
+	Shell       platform.ShellOpener
 	IconICO     []byte
 }
 
@@ -39,6 +40,7 @@ type App struct {
 	warning      string
 	hotkeyStatus platform.HotkeyResult
 	pendingActs  []platform.IPCAction
+	edgePreview  bool
 	ready        bool
 
 	svc       *domain.Service
@@ -182,6 +184,13 @@ func (a *App) DomReady(ctx context.Context) {
 		a.handleIPCAction(act)
 	}
 
+	// Listen for native Windows Explorer file/folder drops onto the widget.
+	wailsRuntime.OnFileDrop(ctx, func(_, _ int, paths []string) {
+		if len(paths) > 0 {
+			a.emit(EventFilesDropped, paths)
+		}
+	})
+
 	a.scheduler.Start()
 	// Slight delay so Toast AUMID registration completes before catch-up fires.
 	go func() {
@@ -244,6 +253,16 @@ func (a *App) handleIPCAction(act platform.IPCAction) {
 				a.emit(EventHighlightTask, task.ID)
 			}
 		}
+	case "reload":
+		// Triggered by PinTodo --mcp after mutating data.json on disk.
+		a.mu.RLock()
+		path := a.dataPath
+		a.mu.RUnlock()
+		if loaded, _, err := a.store.LoadWorkspace(path); err == nil {
+			a.svc.ReplaceWorkspace(loaded)
+			a.scheduler.Reschedule()
+			a.emitWorkspace()
+		}
 	}
 }
 
@@ -277,9 +296,14 @@ func (a *App) openSettingsFromOS() {
 
 func (a *App) onWindowBoundsChanged(bounds domain.WindowBounds) {
 	a.mu.Lock()
+	if a.edgePreview {
+		a.mu.Unlock()
+		return
+	}
 	a.settings.Bounds = bounds
-	if !a.settings.Collapsed && bounds.Height >= 260 {
+	if !a.settings.Collapsed && bounds.Width >= 300 && bounds.Height >= 260 {
 		a.settings.ExpandedHeight = bounds.Height
+		a.settings.ExpandedBounds = bounds
 	}
 	cfg := a.settings
 	a.mu.Unlock()

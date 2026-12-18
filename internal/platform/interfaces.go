@@ -19,7 +19,9 @@ type WindowController interface {
 	Attach(windowTitle string, initial domain.Settings, cb WindowCallbacks) error
 	ApplyPinMode(mode domain.PinMode) error
 	SetPositionLocked(locked bool)
-	SetCollapsed(collapsed bool, expandedHeight int) (domain.WindowBounds, error)
+	SetCollapsed(collapsed bool, style domain.CollapseStyle, expandedBounds domain.WindowBounds, dockSide string) (domain.WindowBounds, string, error)
+	SetEdgePreview(open bool, expandedBounds domain.WindowBounds, dockSide string) (domain.WindowBounds, error)
+	AnchorToCorner(corner domain.AnchorCorner) (domain.WindowBounds, error)
 	SetDarkMode(dark bool)
 	ShowAndFocus()
 	Hide()
@@ -27,6 +29,10 @@ type WindowController interface {
 	ClampToWorkArea() (domain.WindowBounds, error)
 	IsSystemDarkTheme() bool
 	Close()
+}
+
+type ShellOpener interface {
+	OpenLink(target string) error
 }
 
 type TrayCallbacks struct {

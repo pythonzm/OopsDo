@@ -198,3 +198,69 @@ func TestSnoozePreservesDueAtAndResetsNotified(t *testing.T) {
 		t.Fatalf("expected NotifiedAt cleared on snooze")
 	}
 }
+
+func TestUndoAndBatchCreateAndLinksAndRescheduleOverdue(t *testing.T) {
+	now := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	svc := NewService(nil, func() time.Time { return now })
+	listID := svc.Snapshot().ActiveListID
+
+	// BatchCreateTasks
+	created, err := svc.BatchCreateTasks([]CreateTaskInput{
+		{ListID: listID, Title: "第一项"},
+		{ListID: listID, Title: "   "},
+		{ListID: listID, Title: "第二项", Priority: PriorityHigh},
+	})
+	if err != nil || len(created) != 2 {
+		t.Fatalf("expected 2 batch created tasks, got %d err=%v", len(created), err)
+	}
+	if !svc.CanUndo() {
+		t.Fatalf("expected undo available after batch create")
+	}
+
+	// Undo batch create
+	ws, label, err := svc.Undo()
+	if err != nil || label == "" || len(ws.Tasks) != 0 {
+		t.Fatalf("expected undo to restore 0 tasks, got %d label=%q err=%v", len(ws.Tasks), label, err)
+	}
+
+	// Overdue task + RescheduleOverdue
+	yesterday := now.Add(-24 * time.Hour)
+	overdue, err := svc.CreateTask(CreateTaskInput{
+		ListID:          listID,
+		Title:           "过期任务",
+		DueAt:           &yesterday,
+		ReminderEnabled: true,
+		LeadMinutes:     15,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.MarkTasksNotified([]string{overdue.ID}, yesterday)
+
+	n, err := svc.RescheduleOverdue(listID, "tomorrow")
+	if err != nil || n != 1 {
+		t.Fatalf("expected 1 rescheduled task, got n=%d err=%v", n, err)
+	}
+	updated, ok := svc.FindTask(overdue.ID)
+	if !ok || updated.DueAt == nil || !updated.DueAt.After(now) {
+		t.Fatalf("expected rescheduled DueAt in the future, got %+v", updated.DueAt)
+	}
+	if updated.Reminder.NotifiedAt != nil {
+		t.Fatalf("expected NotifiedAt reset after reschedule")
+	}
+
+	// Task Links
+	withLink, err := svc.AddTaskLink(overdue.ID, "", "https://github.com/pythonzm/todo")
+	if err != nil || len(withLink.Links) != 1 || withLink.Links[0].Label == "" {
+		t.Fatalf("AddTaskLink failed: %+v err=%v", withLink.Links, err)
+	}
+	withoutLink, err := svc.DeleteTaskLink(overdue.ID, withLink.Links[0].ID)
+	if err != nil || len(withoutLink.Links) != 0 {
+		t.Fatalf("DeleteTaskLink failed: %+v err=%v", withoutLink.Links, err)
+	}
+	// Undo DeleteTaskLink
+	ws, _, err = svc.Undo()
+	if err != nil || len(ws.Tasks[0].Links) != 1 {
+		t.Fatalf("expected undo to restore deleted link, got %+v err=%v", ws.Tasks, err)
+	}
+}

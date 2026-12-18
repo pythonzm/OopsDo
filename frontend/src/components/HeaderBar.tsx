@@ -5,6 +5,7 @@ import {
   Minus,
   Pin,
   PinOff,
+  Search,
   Settings as SettingsIcon,
   Unlock,
 } from "lucide-react";
@@ -17,15 +18,19 @@ interface HeaderBarProps {
 
 export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
   const settings = useAppStore((s) => s.settings);
+  const edgePreviewOpen = useAppStore((s) => s.edgePreviewOpen);
   const togglePinMode = useAppStore((s) => s.togglePinMode);
   const togglePositionLock = useAppStore((s) => s.togglePositionLock);
   const toggleCollapse = useAppStore((s) => s.toggleCollapse);
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
   const settingsOpen = useAppStore((s) => s.settingsOpen);
+  const searchOpen = useAppStore((s) => s.searchOpen);
+  const setSearchOpen = useAppStore((s) => s.setSearchOpen);
   const hideToTray = useAppStore((s) => s.hideToTray);
 
   const isTopmost = settings.pinMode === "topmost";
-  const dragClass = settings.positionLocked ? "" : "wails-drag";
+  const showFullControls = !settings.collapsed || edgePreviewOpen;
+  const dragClass = settings.positionLocked || edgePreviewOpen ? "" : "wails-drag";
 
   return (
     <header
@@ -56,6 +61,24 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
         className="wails-no-drag flex items-center gap-0.5"
         onDoubleClick={(e) => e.stopPropagation()}
       >
+        {showFullControls && (
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsOpen(false);
+              setSearchOpen(!searchOpen);
+            }}
+            title="搜索过滤 (Ctrl+F)"
+            className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+              searchOpen
+                ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                : "text-[var(--text-secondary)] hover:bg-[var(--panel-hover)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Search className="h-3.5 w-3.5" />
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => void togglePinMode()}
@@ -89,7 +112,13 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
         <button
           type="button"
           onClick={() => void toggleCollapse()}
-          title={settings.collapsed ? "展开面板" : "折叠成标题栏"}
+          title={
+            settings.collapsed
+              ? "固定展开面板"
+              : settings.collapseStyle === "capsule"
+                ? "折叠为边缘胶囊"
+                : "折叠成标题栏"
+          }
           className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--panel-hover)] hover:text-[var(--text-primary)]"
         >
           {settings.collapsed ? (
@@ -99,7 +128,7 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
           )}
         </button>
 
-        {!settings.collapsed && (
+        {showFullControls && (
           <button
             type="button"
             onClick={() => setSettingsOpen(!settingsOpen)}

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -9,10 +10,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const maxUndoDepth = 30
+
+type undoEntry struct {
+	label string
+	data  WorkspaceData
+}
+
 type Service struct {
 	mu   sync.RWMutex
 	data WorkspaceData
 	now  func() time.Time
+	undo []undoEntry
 }
 
 func NewService(initial *WorkspaceData, nowFn func() time.Time) *Service {
@@ -28,6 +37,34 @@ func NewService(initial *WorkspaceData, nowFn func() time.Time) *Service {
 		data: data,
 		now:  nowFn,
 	}
+}
+
+func (s *Service) pushUndoLocked(label string) {
+	s.undo = append(s.undo, undoEntry{
+		label: label,
+		data:  cloneWorkspace(s.data),
+	})
+	if len(s.undo) > maxUndoDepth {
+		s.undo = s.undo[len(s.undo)-maxUndoDepth:]
+	}
+}
+
+func (s *Service) CanUndo() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.undo) > 0
+}
+
+func (s *Service) Undo() (WorkspaceData, string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.undo) == 0 {
+		return WorkspaceData{}, "", ErrNothingToUndo
+	}
+	last := s.undo[len(s.undo)-1]
+	s.undo = s.undo[:len(s.undo)-1]
+	s.data = cloneWorkspace(last.data)
+	return cloneWorkspace(s.data), last.label, nil
 }
 
 func NewDefaultWorkspace(now time.Time) WorkspaceData {
@@ -131,6 +168,26 @@ func NormalizeWorkspace(data WorkspaceData, now time.Time) WorkspaceData {
 		if t.Reminder.LeadMinutes < 0 {
 			t.Reminder.LeadMinutes = 0
 		}
+		if len(t.Links) > 0 {
+			seenLink := make(map[string]bool, len(t.Links))
+			links := make([]TaskLink, 0, len(t.Links))
+			for _, lnk := range t.Links {
+				lnk.Target = strings.TrimSpace(lnk.Target)
+				if lnk.Target == "" {
+					continue
+				}
+				if strings.TrimSpace(lnk.ID) == "" || seenLink[lnk.ID] {
+					lnk.ID = uuid.NewString()
+				}
+				seenLink[lnk.ID] = true
+				lnk.Label = strings.TrimSpace(lnk.Label)
+				if lnk.Label == "" {
+					lnk.Label = deriveLinkLabel(lnk.Target)
+				}
+				links = append(links, lnk)
+			}
+			t.Links = links
+		}
 		if t.Reminder.Enabled && t.DueAt != nil && t.Reminder.RemindAt == nil {
 			ra := t.DueAt.Add(-time.Duration(t.Reminder.LeadMinutes) * time.Minute)
 			t.Reminder.RemindAt = &ra
@@ -204,6 +261,7 @@ func (s *Service) DeleteList(listID string) error {
 	if idx < 0 {
 		return ErrListNotFound
 	}
+	s.pushUndoLocked("删除列表「" + s.data.Lists[idx].Name + "」")
 
 	s.data.Lists = append(s.data.Lists[:idx], s.data.Lists[idx+1:]...)
 	for i := range s.data.Lists {
@@ -318,6 +376,85 @@ func (s *Service) CreateTask(in CreateTaskInput) (Task, error) {
 	return cloneTask(task), nil
 }
 
+// BatchCreateTasks creates multiple tasks in a single undoable operation (used for multi-line paste).
+func (s *Service) BatchCreateTasks(inputs []CreateTaskInput) ([]Task, error) {
+	valid := make([]CreateTaskInput, 0, len(inputs))
+	for _, in := range inputs {
+		in.Title = strings.TrimSpace(in.Title)
+		if in.Title == "" {
+			continue
+		}
+		if in.Priority == "" {
+			in.Priority = PriorityMedium
+		}
+		if !in.Priority.Valid() {
+			return nil, ErrInvalidPriority
+		}
+		if in.LeadMinutes < 0 {
+			in.LeadMinutes = 0
+		}
+		valid = append(valid, in)
+	}
+	if len(valid) == 0 {
+		return nil, ErrEmptyTitle
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	listID := valid[0].ListID
+	if listID == "" {
+		listID = s.data.ActiveListID
+	}
+	if s.findListIndexLocked(listID) < 0 {
+		return nil, ErrListNotFound
+	}
+
+	s.pushUndoLocked("批量添加待办")
+
+	shift := len(valid)
+	for i := range s.data.Tasks {
+		if s.data.Tasks[i].ListID == listID && !s.data.Tasks[i].Completed {
+			s.data.Tasks[i].Order += shift
+		}
+	}
+
+	now := s.now()
+	created := make([]Task, 0, len(valid))
+	for idx, in := range valid {
+		var dueCopy *time.Time
+		if in.DueAt != nil {
+			d := *in.DueAt
+			dueCopy = &d
+		}
+		rem := Reminder{
+			Enabled:     in.ReminderEnabled && dueCopy != nil,
+			LeadMinutes: in.LeadMinutes,
+		}
+		if rem.Enabled && dueCopy != nil {
+			ra := dueCopy.Add(-time.Duration(rem.LeadMinutes) * time.Minute)
+			rem.RemindAt = &ra
+		}
+		task := Task{
+			ID:        uuid.NewString(),
+			ListID:    listID,
+			Title:     in.Title,
+			Completed: false,
+			Priority:  in.Priority,
+			Notes:     in.Notes,
+			Subtasks:  []Subtask{},
+			DueAt:     dueCopy,
+			Reminder:  rem,
+			Order:     idx,
+			CreatedAt: now,
+			UpdatedAt: now,
+		}
+		s.data.Tasks = append(s.data.Tasks, task)
+		created = append(created, cloneTask(task))
+	}
+	return created, nil
+}
+
 func (s *Service) UpdateTask(taskID string, in UpdateTaskInput) (Task, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -395,8 +532,15 @@ func (s *Service) SetTaskCompleted(taskID string, completed bool) (Task, error) 
 	if idx < 0 {
 		return Task{}, ErrTaskNotFound
 	}
-	now := s.now()
 	t := &s.data.Tasks[idx]
+	if t.Completed != completed {
+		if completed {
+			s.pushUndoLocked("完成任务")
+		} else {
+			s.pushUndoLocked("恢复任务")
+		}
+	}
+	now := s.now()
 	t.Completed = completed
 	if completed {
 		c := now
@@ -417,6 +561,7 @@ func (s *Service) DeleteTask(taskID string) error {
 	if idx < 0 {
 		return ErrTaskNotFound
 	}
+	s.pushUndoLocked("删除任务")
 	s.data.Tasks = append(s.data.Tasks[:idx], s.data.Tasks[idx+1:]...)
 	return nil
 }
@@ -429,16 +574,166 @@ func (s *Service) ClearCompleted(listID string) (int, error) {
 		return 0, ErrListNotFound
 	}
 	removed := 0
-	kept := make([]Task, 0, len(s.data.Tasks))
 	for _, t := range s.data.Tasks {
 		if t.ListID == listID && t.Completed {
 			removed++
+		}
+	}
+	if removed == 0 {
+		return 0, nil
+	}
+	s.pushUndoLocked("清空已完成")
+
+	kept := make([]Task, 0, len(s.data.Tasks)-removed)
+	for _, t := range s.data.Tasks {
+		if t.ListID == listID && t.Completed {
 			continue
 		}
 		kept = append(kept, t)
 	}
 	s.data.Tasks = kept
 	return removed, nil
+}
+
+// RescheduleOverdue carries all incomplete overdue tasks in listID (or all lists if listID == "")
+// to "today" or "tomorrow", preserving each task's local time-of-day when it is still in the future.
+func (s *Service) RescheduleOverdue(listID, targetDay string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if listID != "" && s.findListIndexLocked(listID) < 0 {
+		return 0, ErrListNotFound
+	}
+	now := s.now()
+	loc := now.Location()
+	nowLocal := now.In(loc)
+
+	var overdueIdxs []int
+	for i := range s.data.Tasks {
+		t := &s.data.Tasks[i]
+		if listID != "" && t.ListID != listID {
+			continue
+		}
+		if t.Completed || t.DueAt == nil || !t.DueAt.Before(now) {
+			continue
+		}
+		overdueIdxs = append(overdueIdxs, i)
+	}
+	if len(overdueIdxs) == 0 {
+		return 0, nil
+	}
+
+	if targetDay == "tomorrow" {
+		s.pushUndoLocked("顺延过期任务到明天")
+	} else {
+		s.pushUndoLocked("顺延过期任务到今天")
+	}
+
+	dayOffset := 0
+	if targetDay == "tomorrow" {
+		dayOffset = 1
+	}
+	targetDate := nowLocal.AddDate(0, 0, dayOffset)
+
+	for _, i := range overdueIdxs {
+		t := &s.data.Tasks[i]
+		origLocal := t.DueAt.In(loc)
+		cand := time.Date(
+			targetDate.Year(), targetDate.Month(), targetDate.Day(),
+			origLocal.Hour(), origLocal.Minute(), 0, 0, loc,
+		)
+		if !cand.After(now) {
+			// Original time-of-day already passed today: push 1 hour ahead (or 23:59 if late).
+			cand = nowLocal.Add(1 * time.Hour).Truncate(time.Minute)
+			endOfDay := time.Date(targetDate.Year(), targetDate.Month(), targetDate.Day(), 23, 59, 0, 0, loc)
+			if cand.After(endOfDay) {
+				cand = endOfDay
+			}
+		}
+		newDue := cand.UTC()
+		t.DueAt = &newDue
+		if t.Reminder.Enabled {
+			ra := newDue.Add(-time.Duration(t.Reminder.LeadMinutes) * time.Minute)
+			t.Reminder.RemindAt = &ra
+			t.Reminder.NotifiedAt = nil
+			t.Reminder.SnoozedUntil = nil
+		}
+		t.UpdatedAt = now
+	}
+	return len(overdueIdxs), nil
+}
+
+func (s *Service) AddTaskLink(taskID, label, target string) (Task, error) {
+	trimmedTarget := strings.TrimSpace(target)
+	if trimmedTarget == "" {
+		return Task{}, ErrInvalidLink
+	}
+	trimmedLabel := strings.TrimSpace(label)
+	if trimmedLabel == "" {
+		trimmedLabel = deriveLinkLabel(trimmedTarget)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	idx := s.findTaskIndexLocked(taskID)
+	if idx < 0 {
+		return Task{}, ErrTaskNotFound
+	}
+	t := &s.data.Tasks[idx]
+	t.Links = append(t.Links, TaskLink{
+		ID:     uuid.NewString(),
+		Label:  trimmedLabel,
+		Target: trimmedTarget,
+	})
+	t.UpdatedAt = s.now()
+	return cloneTask(*t), nil
+}
+
+func (s *Service) DeleteTaskLink(taskID, linkID string) (Task, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	idx := s.findTaskIndexLocked(taskID)
+	if idx < 0 {
+		return Task{}, ErrTaskNotFound
+	}
+	t := &s.data.Tasks[idx]
+	found := false
+	next := make([]TaskLink, 0, len(t.Links))
+	for _, lnk := range t.Links {
+		if lnk.ID == linkID {
+			found = true
+			continue
+		}
+		next = append(next, lnk)
+	}
+	if !found {
+		return Task{}, ErrLinkNotFound
+	}
+	s.pushUndoLocked("移除关联链接")
+	t.Links = next
+	t.UpdatedAt = s.now()
+	return cloneTask(*t), nil
+}
+
+func deriveLinkLabel(target string) string {
+	lower := strings.ToLower(target)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+		trimmed := strings.TrimPrefix(strings.TrimPrefix(target, "https://"), "http://")
+		trimmed = strings.TrimRight(trimmed, "/")
+		if len(trimmed) > 36 {
+			return trimmed[:33] + "..."
+		}
+		return trimmed
+	}
+	// Support both Windows and POSIX path separators cleanly.
+	norm := strings.ReplaceAll(target, `\`, `/`)
+	base := filepath.Base(norm)
+	if base == "" || base == "." || base == "/" {
+		return target
+	}
+	return base
 }
 
 func (s *Service) ReorderTasks(listID string, orderedIDs []string) error {
@@ -824,5 +1119,9 @@ func cloneTask(src Task) Task {
 	}
 	out.Subtasks = make([]Subtask, len(src.Subtasks))
 	copy(out.Subtasks, src.Subtasks)
+	if len(src.Links) > 0 {
+		out.Links = make([]TaskLink, len(src.Links))
+		copy(out.Links, src.Links)
+	}
 	return out
 }

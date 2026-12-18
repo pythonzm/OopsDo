@@ -2,6 +2,19 @@ export type SortMode = "manual" | "priority" | "dueTime";
 export type Priority = "high" | "medium" | "low";
 export type PinMode = "desktop" | "topmost";
 export type ThemeMode = "system" | "dark" | "light";
+export type CollapseStyle = "bar" | "capsule";
+export type AnchorCorner =
+  | "top-left"
+  | "top-right"
+  | "bottom-left"
+  | "bottom-right"
+  | "center";
+
+export interface TaskLink {
+  id: string;
+  label: string;
+  target: string;
+}
 
 export interface TaskList {
   id: string;
@@ -36,6 +49,7 @@ export interface Task {
   priority: Priority;
   notes: string;
   subtasks: Subtask[];
+  links?: TaskLink[];
   dueAt?: string | null;
   reminder: Reminder;
   order: number;
@@ -65,11 +79,15 @@ export interface HotkeyConfig {
 export interface Settings {
   schemaVersion: number;
   bounds: WindowBounds;
+  expandedBounds: WindowBounds;
   expandedHeight: number;
   pinMode: PinMode;
   positionLocked: boolean;
   collapsed: boolean;
+  collapseStyle: CollapseStyle;
+  dockSide: "left" | "right";
   opacity: number;
+  focusOpaque: boolean;
   theme: ThemeMode;
   hotkeys: HotkeyConfig;
   autoStart: boolean;
@@ -88,6 +106,18 @@ export interface BootstrapState {
   systemDark: boolean;
   warning?: string;
   hotkeyStatus: HotkeyResult;
+  canUndo: boolean;
+}
+
+export interface UndoResponse {
+  workspace: WorkspaceData;
+  undoneLabel: string;
+  canUndo: boolean;
+}
+
+export interface RescheduleResponse {
+  workspace: WorkspaceData;
+  count: number;
 }
 
 export interface CreateTaskInput {

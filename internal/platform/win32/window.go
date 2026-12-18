@@ -27,6 +27,9 @@ type Window struct {
 	pinMode        domain.PinMode
 	positionLocked bool
 	collapsed      bool
+	collapseStyle  domain.CollapseStyle
+	edgePreview    bool
+	capsuleBounds  domain.WindowBounds
 	userHidden     bool
 	cb             platform.WindowCallbacks
 
@@ -59,6 +62,7 @@ func (w *Window) Attach(windowTitle string, initial domain.Settings, cb platform
 	w.pinMode = initial.PinMode
 	w.positionLocked = initial.PositionLocked
 	w.collapsed = initial.Collapsed
+	w.collapseStyle = initial.CollapseStyle
 	w.cb = cb
 	msg, _, _ := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(utf16Ptr("TaskbarCreated"))))
 	w.wmTaskbarCreated = uint32(msg)
@@ -84,10 +88,18 @@ func (w *Window) Attach(windowTitle string, initial domain.Settings, cb platform
 	// Clamp saved bounds to nearest active monitor work area and apply position/size.
 	bounds := initial.Bounds
 	if initial.Collapsed {
-		dpi := getWindowDPI(hwnd)
-		bounds.Height = int(mulDiv(collapsedLogicalH, dpi, 96))
+		if initial.CollapseStyle == domain.CollapseStyleCapsule {
+			capBounds, _ := ComputeCapsuleBounds(bounds, initial.DockSide)
+			bounds = capBounds
+			w.mu.Lock()
+			w.capsuleBounds = capBounds
+			w.mu.Unlock()
+		} else {
+			dpi := getWindowDPI(hwnd)
+			bounds.Height = int(mulDiv(collapsedLogicalH, dpi, 96))
+		}
 	}
-	clamped := ClampBoundsToWorkArea(bounds, initial.Collapsed)
+	clamped := ClampBoundsToWorkArea(bounds, initial.Collapsed, initial.CollapseStyle)
 	procSetWindowPos.Call(
 		hwnd,
 		0,
@@ -153,32 +165,123 @@ func (w *Window) SetPositionLocked(locked bool) {
 	w.mu.Unlock()
 }
 
-func (w *Window) SetCollapsed(collapsed bool, expandedHeight int) (domain.WindowBounds, error) {
+func (w *Window) SetCollapsed(collapsed bool, style domain.CollapseStyle, expandedBounds domain.WindowBounds, dockSide string) (domain.WindowBounds, string, error) {
 	w.mu.Lock()
 	hwnd := w.hwnd
 	w.collapsed = collapsed
+	w.collapseStyle = style
+	w.edgePreview = false
 	w.mu.Unlock()
 	if hwnd == 0 {
-		return domain.WindowBounds{}, nil
+		return domain.WindowBounds{}, dockSide, nil
 	}
 
 	cur, err := w.GetBounds()
 	if err != nil {
-		return domain.WindowBounds{}, err
+		return domain.WindowBounds{}, dockSide, err
 	}
 
 	target := cur
-	if collapsed {
-		dpi := getWindowDPI(hwnd)
-		target.Height = int(mulDiv(collapsedLogicalH, dpi, 96))
-	} else {
-		if expandedHeight < 260 {
-			expandedHeight = 540
-		}
-		target.Height = expandedHeight
-		target = ClampBoundsToWorkArea(target, false)
+	outSide := dockSide
+	if outSide != "left" && outSide != "right" {
+		outSide = "right"
 	}
 
+	if collapsed {
+		if style == domain.CollapseStyleCapsule {
+			target, outSide = ComputeCapsuleBounds(cur, outSide)
+			w.mu.Lock()
+			w.capsuleBounds = target
+			w.mu.Unlock()
+		} else {
+			dpi := getWindowDPI(hwnd)
+			target.Height = int(mulDiv(collapsedLogicalH, dpi, 96))
+		}
+	} else {
+		if style == domain.CollapseStyleCapsule && expandedBounds.Width >= 300 && expandedBounds.Height >= 260 {
+			target = expandedBounds
+		} else {
+			if expandedBounds.Height >= 260 {
+				target.Height = expandedBounds.Height
+			} else {
+				target.Height = 540
+			}
+			if target.Width < 300 {
+				if expandedBounds.Width >= 300 {
+					target.Width = expandedBounds.Width
+				} else {
+					target.Width = 360
+				}
+			}
+		}
+		target = ClampBoundsToWorkArea(target, false, style)
+	}
+
+	procSetWindowPos.Call(
+		hwnd,
+		0,
+		uintptr(int32(target.X)),
+		uintptr(int32(target.Y)),
+		uintptr(int32(target.Width)),
+		uintptr(int32(target.Height)),
+		SWP_NOZORDER|SWP_NOACTIVATE,
+	)
+	return target, outSide, nil
+}
+
+func (w *Window) SetEdgePreview(open bool, expandedBounds domain.WindowBounds, dockSide string) (domain.WindowBounds, error) {
+	w.mu.Lock()
+	hwnd := w.hwnd
+	collapsed := w.collapsed
+	style := w.collapseStyle
+	capBounds := w.capsuleBounds
+	w.edgePreview = open && collapsed && style == domain.CollapseStyleCapsule
+	w.mu.Unlock()
+
+	if hwnd == 0 || !collapsed || style != domain.CollapseStyleCapsule {
+		return w.GetBounds()
+	}
+
+	var target domain.WindowBounds
+	if open {
+		if cur, err := w.GetBounds(); err == nil && cur.Width <= 80 {
+			capBounds = cur
+			w.mu.Lock()
+			w.capsuleBounds = capBounds
+			w.mu.Unlock()
+		}
+		target = ComputeEdgePreviewBounds(capBounds, expandedBounds, dockSide)
+	} else {
+		if capBounds.Width == 0 {
+			capBounds, _ = ComputeCapsuleBounds(expandedBounds, dockSide)
+		}
+		target = capBounds
+	}
+
+	procSetWindowPos.Call(
+		hwnd,
+		0,
+		uintptr(int32(target.X)),
+		uintptr(int32(target.Y)),
+		uintptr(int32(target.Width)),
+		uintptr(int32(target.Height)),
+		SWP_NOZORDER|SWP_NOACTIVATE,
+	)
+	return target, nil
+}
+
+func (w *Window) AnchorToCorner(corner domain.AnchorCorner) (domain.WindowBounds, error) {
+	w.mu.RLock()
+	hwnd := w.hwnd
+	w.mu.RUnlock()
+	if hwnd == 0 {
+		return domain.WindowBounds{}, errors.New("window not attached")
+	}
+	cur, err := w.GetBounds()
+	if err != nil {
+		return domain.WindowBounds{}, err
+	}
+	target := ComputeAnchoredBounds(cur, corner)
 	procSetWindowPos.Call(
 		hwnd,
 		0,
@@ -262,6 +365,8 @@ func (w *Window) ClampToWorkArea() (domain.WindowBounds, error) {
 	w.mu.RLock()
 	hwnd := w.hwnd
 	collapsed := w.collapsed
+	style := w.collapseStyle
+	preview := w.edgePreview
 	w.mu.RUnlock()
 	if hwnd == 0 {
 		return domain.WindowBounds{}, nil
@@ -270,7 +375,7 @@ func (w *Window) ClampToWorkArea() (domain.WindowBounds, error) {
 	if err != nil {
 		return domain.WindowBounds{}, err
 	}
-	clamped := ClampBoundsToWorkArea(cur, collapsed)
+	clamped := ClampBoundsToWorkArea(cur, collapsed && !preview, style)
 	if clamped != cur {
 		procSetWindowPos.Call(
 			hwnd,
@@ -441,6 +546,8 @@ func windowSubclassProc(hwnd, msg, wParam, lParam, uIdSubclass, dwRefData uintpt
 	mode := w.pinMode
 	locked := w.positionLocked
 	collapsed := w.collapsed
+	collapseStyle := w.collapseStyle
+	edgePreview := w.edgePreview
 	taskbarMsg := w.wmTaskbarCreated
 	cb := w.cb
 	w.mu.RUnlock()
@@ -477,8 +584,13 @@ func windowSubclassProc(hwnd, msg, wParam, lParam, uIdSubclass, dwRefData uintpt
 		if locked && isMoveOrResizeHit(hit) {
 			return HTCLIENT
 		}
-		if collapsed && isVerticalResizeHit(hit) {
-			return HTCLIENT
+		if collapsed && !edgePreview {
+			if collapseStyle == domain.CollapseStyleCapsule && isResizeHit(hit) {
+				return HTCLIENT
+			}
+			if isVerticalResizeHit(hit) {
+				return HTCLIENT
+			}
 		}
 		return hit
 
@@ -524,6 +636,15 @@ func windowSubclassProc(hwnd, msg, wParam, lParam, uIdSubclass, dwRefData uintpt
 func isMoveOrResizeHit(hit uintptr) bool {
 	switch hit {
 	case HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTBOTTOM, HTTOPLEFT, HTTOPRIGHT, HTBOTTOMLEFT, HTBOTTOMRIGHT:
+		return true
+	default:
+		return false
+	}
+}
+
+func isResizeHit(hit uintptr) bool {
+	switch hit {
+	case HTLEFT, HTRIGHT, HTTOP, HTBOTTOM, HTTOPLEFT, HTTOPRIGHT, HTBOTTOMLEFT, HTBOTTOMRIGHT:
 		return true
 	default:
 		return false
