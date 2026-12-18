@@ -23,22 +23,25 @@ const subclassID = uintptr(0x50494E54) // "PINT"
 
 // Window implements platform.WindowController on Windows 11 (24H2/25H2 build 26200+).
 type Window struct {
-	mu             sync.RWMutex
-	hwnd           uintptr
-	pinMode        domain.PinMode
-	positionLocked bool
-	collapsed      bool
-	collapseStyle  domain.CollapseStyle
-	autoEdgeHide   bool
-	edgeDocked     bool
-	edgeHidden     bool
-	edgeHold       bool
-	inSizeMove     bool
-	dockSide       string
-	expandedBounds domain.WindowBounds
-	capsuleBounds  domain.WindowBounds
-	userHidden     bool
-	cb             platform.WindowCallbacks
+	mu              sync.RWMutex
+	hwnd            uintptr
+	pinMode         domain.PinMode
+	positionLocked  bool
+	collapsed       bool
+	collapseStyle   domain.CollapseStyle
+	autoEdgeHide    bool
+	edgeDocked      bool
+	edgeHidden      bool
+	edgeHold        bool
+	isFocused       bool
+	inSizeMove      bool
+	moveEnded       bool
+	selfMovingUntil time.Time
+	dockSide        string
+	expandedBounds  domain.WindowBounds
+	capsuleBounds   domain.WindowBounds
+	userHidden      bool
+	cb              platform.WindowCallbacks
 
 	wmTaskbarCreated uint32
 	subclassProc     uintptr
@@ -68,6 +71,21 @@ func NewWindow() *Window {
 		dockSide:     "right",
 		edgeStopCh:   make(chan struct{}),
 	}
+}
+
+func (w *Window) setWindowPosManaged(hwnd, insertAfter uintptr, b domain.WindowBounds, flags uintptr) {
+	w.mu.Lock()
+	w.selfMovingUntil = time.Now().Add(350 * time.Millisecond)
+	w.mu.Unlock()
+	procSetWindowPos.Call(
+		hwnd,
+		insertAfter,
+		uintptr(int32(b.X)),
+		uintptr(int32(b.Y)),
+		uintptr(int32(b.Width)),
+		uintptr(int32(b.Height)),
+		flags,
+	)
 }
 
 func (w *Window) Attach(windowTitle string, initial domain.Settings, cb platform.WindowCallbacks) error {
@@ -147,23 +165,15 @@ func (w *Window) Attach(windowTitle string, initial domain.Settings, cb platform
 		}
 	}
 
-	procSetWindowPos.Call(
-		hwnd,
-		0,
-		uintptr(int32(target.X)),
-		uintptr(int32(target.Y)),
-		uintptr(int32(target.Width)),
-		uintptr(int32(target.Height)),
-		SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED,
-	)
+	w.setWindowPosManaged(hwnd, 0, target, SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)
 
 	if err := w.ApplyPinMode(initial.PinMode); err != nil {
 		return err
 	}
 
-	// Start Win+D foreground watchdog and edge auto-hide/reveal watcher.
+	// Start Win+D foreground watchdog and unified drag/edge auto-hide watcher.
 	w.startWinDWatchdog()
-	go w.edgeAutoHideLoop()
+	go w.edgeAndDragWatcherLoop(target)
 	return nil
 }
 
@@ -171,6 +181,7 @@ func (w *Window) ApplyPinMode(mode domain.PinMode) error {
 	w.mu.Lock()
 	hwnd := w.hwnd
 	w.pinMode = mode
+	focused := w.isFocused
 	w.mu.Unlock()
 	if hwnd == 0 {
 		return nil
@@ -187,6 +198,8 @@ func (w *Window) ApplyPinMode(mode domain.PinMode) error {
 		return nil
 	}
 
+	// PinModeDesktop: remove topmost, bind desktop owner via GWLP_HWNDPARENT (Win+D immune).
+	// If unfocused, settle beneath regular windows; if currently focused, stay readable until blur.
 	procSetWindowPos.Call(
 		hwnd,
 		HWND_NOTOPMOST,
@@ -196,9 +209,13 @@ func (w *Window) ApplyPinMode(mode domain.PinMode) error {
 	if owner := findDesktopOwner(); owner != 0 {
 		procSetWindowLongPtrW.Call(hwnd, intToUintptr(GWLP_HWNDPARENT), owner)
 	}
+	zTarget := HWND_BOTTOM
+	if focused {
+		zTarget = HWND_TOP
+	}
 	procSetWindowPos.Call(
 		hwnd,
-		HWND_BOTTOM,
+		zTarget,
 		0, 0, 0, 0,
 		SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_FRAMECHANGED,
 	)
@@ -229,12 +246,7 @@ func (w *Window) SetAutoEdgeHide(enabled bool) {
 	if !enabled && wasDocked && hwnd != 0 {
 		if wasHidden {
 			target := ClampBoundsToWorkArea(exp, false, domain.CollapseStyleBar, side)
-			procSetWindowPos.Call(
-				hwnd, 0,
-				uintptr(int32(target.X)), uintptr(int32(target.Y)),
-				uintptr(int32(target.Width)), uintptr(int32(target.Height)),
-				SWP_NOZORDER|SWP_NOACTIVATE,
-			)
+			w.setWindowPosManaged(hwnd, 0, target, SWP_NOZORDER|SWP_NOACTIVATE)
 		}
 		if cb.OnEdgeHiddenChanged != nil {
 			go cb.OnEdgeHiddenChanged(false)
@@ -269,7 +281,7 @@ func (w *Window) UndockEdge(expandedBounds domain.WindowBounds) (domain.WindowBo
 	}
 
 	dpi := getWindowDPI(hwnd)
-	nudge := int(mulDiv(24, dpi, 96))
+	nudge := int(mulDiv(32, dpi, 96))
 	target := expandedBounds
 	switch side {
 	case "left":
@@ -285,12 +297,7 @@ func (w *Window) UndockEdge(expandedBounds domain.WindowBounds) (domain.WindowBo
 	w.expandedBounds = target
 	w.mu.Unlock()
 
-	procSetWindowPos.Call(
-		hwnd, 0,
-		uintptr(int32(target.X)), uintptr(int32(target.Y)),
-		uintptr(int32(target.Width)), uintptr(int32(target.Height)),
-		SWP_NOZORDER|SWP_NOACTIVATE,
-	)
+	w.setWindowPosManaged(hwnd, 0, target, SWP_NOZORDER|SWP_NOACTIVATE)
 	if cb.OnEdgeHiddenChanged != nil {
 		go cb.OnEdgeHiddenChanged(false)
 	}
@@ -364,15 +371,7 @@ func (w *Window) SetCollapsed(collapsed bool, style domain.CollapseStyle, expand
 		target = ClampBoundsToWorkArea(target, false, style, outSide)
 	}
 
-	procSetWindowPos.Call(
-		hwnd,
-		0,
-		uintptr(int32(target.X)),
-		uintptr(int32(target.Y)),
-		uintptr(int32(target.Width)),
-		uintptr(int32(target.Height)),
-		SWP_NOZORDER|SWP_NOACTIVATE,
-	)
+	w.setWindowPosManaged(hwnd, 0, target, SWP_NOZORDER|SWP_NOACTIVATE)
 	if cb.OnEdgeHiddenChanged != nil {
 		w.mu.RLock()
 		h := w.edgeHidden
@@ -385,6 +384,8 @@ func (w *Window) SetCollapsed(collapsed bool, style domain.CollapseStyle, expand
 func (w *Window) SetEdgePreview(open bool, expandedBounds domain.WindowBounds, dockSide string) (domain.WindowBounds, error) {
 	w.mu.Lock()
 	hwnd := w.hwnd
+	mode := w.pinMode
+	focused := w.isFocused
 	eligible := w.edgeDocked || (w.collapsed && w.collapseStyle == domain.CollapseStyleCapsule)
 	if !eligible || hwnd == 0 {
 		w.mu.Unlock()
@@ -404,31 +405,35 @@ func (w *Window) SetEdgePreview(open bool, expandedBounds domain.WindowBounds, d
 	w.mu.Unlock()
 
 	var target domain.WindowBounds
+	zAfter := uintptr(0)
+	flags := uintptr(SWP_NOZORDER | SWP_NOACTIVATE)
+
 	if open {
 		if capBounds.Width == 0 {
 			capBounds, _ = ComputeCapsuleBounds(exp, side)
 		}
 		target = ComputeEdgePreviewBounds(capBounds, exp, side)
+		// Bring revealed card cleanly above regular windows so it isn't half-obscured during hover preview.
+		if mode == domain.PinModeDesktop {
+			zAfter = HWND_TOP
+			flags = SWP_NOACTIVATE
+		}
 	} else {
 		capBounds, _ = ComputeCapsuleBounds(exp, side)
 		w.mu.Lock()
 		w.capsuleBounds = capBounds
 		w.mu.Unlock()
 		target = capBounds
+		if mode == domain.PinModeDesktop && !focused {
+			zAfter = HWND_BOTTOM
+			flags = SWP_NOACTIVATE
+		}
 	}
 
-	procSetWindowPos.Call(
-		hwnd,
-		0,
-		uintptr(int32(target.X)),
-		uintptr(int32(target.Y)),
-		uintptr(int32(target.Width)),
-		uintptr(int32(target.Height)),
-		SWP_NOZORDER|SWP_NOACTIVATE,
-	)
 	if cb.OnEdgeHiddenChanged != nil {
 		go cb.OnEdgeHiddenChanged(!open)
 	}
+	w.setWindowPosManaged(hwnd, zAfter, target, flags)
 	return target, nil
 }
 
@@ -458,15 +463,7 @@ func (w *Window) AnchorToCorner(corner domain.AnchorCorner) (domain.WindowBounds
 	w.expandedBounds = target
 	w.mu.Unlock()
 
-	procSetWindowPos.Call(
-		hwnd,
-		0,
-		uintptr(int32(target.X)),
-		uintptr(int32(target.Y)),
-		uintptr(int32(target.Width)),
-		uintptr(int32(target.Height)),
-		SWP_NOZORDER|SWP_NOACTIVATE,
-	)
+	w.setWindowPosManaged(hwnd, 0, target, SWP_NOZORDER|SWP_NOACTIVATE)
 	if cb.OnEdgeHiddenChanged != nil {
 		go cb.OnEdgeHiddenChanged(false)
 	}
@@ -495,6 +492,7 @@ func (w *Window) ShowAndFocus() {
 	exp := w.expandedBounds
 	side := w.dockSide
 	w.userHidden = false
+	w.isFocused = true
 	w.mu.Unlock()
 	if hwnd == 0 {
 		return
@@ -512,6 +510,8 @@ func (w *Window) ShowAndFocus() {
 
 	if mode == domain.PinModeTopmost {
 		procSetWindowPos.Call(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW)
+	} else {
+		procSetWindowPos.Call(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW)
 	}
 	procSetForegroundWindow.Call(hwnd)
 }
@@ -520,6 +520,7 @@ func (w *Window) Hide() {
 	w.mu.Lock()
 	hwnd := w.hwnd
 	w.userHidden = true
+	w.isFocused = false
 	w.mu.Unlock()
 	if hwnd == 0 {
 		return
@@ -562,22 +563,13 @@ func (w *Window) ClampToWorkArea() (domain.WindowBounds, error) {
 	if err != nil {
 		return domain.WindowBounds{}, err
 	}
-	isCapsule := edgeHidden
 	effStyle := style
-	if isCapsule {
+	if edgeHidden {
 		effStyle = domain.CollapseStyleCapsule
 	}
-	clamped := ClampBoundsToWorkArea(cur, collapsed || isCapsule, effStyle, side)
+	clamped := ClampBoundsToWorkArea(cur, collapsed || edgeHidden, effStyle, side)
 	if clamped != cur {
-		procSetWindowPos.Call(
-			hwnd,
-			0,
-			uintptr(int32(clamped.X)),
-			uintptr(int32(clamped.Y)),
-			uintptr(int32(clamped.Width)),
-			uintptr(int32(clamped.Height)),
-			SWP_NOZORDER|SWP_NOACTIVATE,
-		)
+		w.setWindowPosManaged(hwnd, 0, clamped, SWP_NOZORDER|SWP_NOACTIVATE)
 	}
 	return clamped, nil
 }
@@ -612,12 +604,15 @@ func (w *Window) Close() {
 	})
 }
 
-// edgeAutoHideLoop drives reliable Win32 cursor-based auto-hide and auto-reveal whenever the
-// widget is edge-docked or collapsed into an Edge Capsule, avoiding WebView2 missed-mouseleave bugs.
-func (w *Window) edgeAutoHideLoop() {
-	ticker := time.NewTicker(120 * time.Millisecond)
+// edgeAndDragWatcherLoop combines two rock-solid Win32 checks every 100ms:
+// 1) Detects user-initiated drag/resize completion even if Wails bypasses WM_EXITSIZEMOVE.
+// 2) Drives cursor-based auto-hide and auto-reveal for edge-docked / capsule modes.
+func (w *Window) edgeAndDragWatcherLoop(initialBounds domain.WindowBounds) {
+	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 
+	lastBounds := initialBounds
+	userMovePending := false
 	var outsideSince time.Time
 
 	for {
@@ -627,18 +622,55 @@ func (w *Window) edgeAutoHideLoop() {
 		case <-ticker.C:
 		}
 
-		w.mu.RLock()
+		w.mu.Lock()
 		hwnd := w.hwnd
+		userHidden := w.userHidden
+		dragging := w.inSizeMove
+		moveEnded := w.moveEnded
+		if moveEnded {
+			w.moveEnded = false
+		}
+		selfMoving := time.Now().Before(w.selfMovingUntil)
 		active := (w.edgeDocked && w.autoEdgeHide) || (w.collapsed && w.collapseStyle == domain.CollapseStyleCapsule)
 		hidden := w.edgeHidden
 		hold := w.edgeHold
-		dragging := w.inSizeMove
-		userHidden := w.userHidden
 		exp := w.expandedBounds
 		side := w.dockSide
-		w.mu.RUnlock()
+		w.mu.Unlock()
 
-		if hwnd == 0 || !active || userHidden || dragging {
+		if hwnd == 0 || userHidden {
+			outsideSince = time.Time{}
+			userMovePending = false
+			continue
+		}
+
+		cur, err := w.GetBounds()
+		if err != nil {
+			continue
+		}
+		lbtnDown := isLeftButtonDown()
+
+		// Track user drag/resize completion reliably regardless of how Wails initiates window drag.
+		if selfMoving {
+			lastBounds = cur
+			userMovePending = false
+		} else if cur != lastBounds || moveEnded {
+			lastBounds = cur
+			userMovePending = true
+			outsideSince = time.Time{}
+		}
+
+		if userMovePending && !lbtnDown && !dragging {
+			userMovePending = false
+			w.handleMoveResizeFinished()
+			if updated, err := w.GetBounds(); err == nil {
+				lastBounds = updated
+			}
+			outsideSince = time.Time{}
+			continue
+		}
+
+		if !active || dragging || lbtnDown {
 			outsideSince = time.Time{}
 			continue
 		}
@@ -647,15 +679,10 @@ func (w *Window) edgeAutoHideLoop() {
 		if ok, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt))); ok == 0 {
 			continue
 		}
-		var r RECT
-		if ok, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r))); ok == 0 {
-			continue
-		}
 
-		// Generous 4px hit margin so touching the exact 0px screen edge always triggers reliably.
-		const margin int32 = 4
-		inside := pt.X >= r.Left-margin && pt.X <= r.Right+margin &&
-			pt.Y >= r.Top-margin && pt.Y <= r.Bottom+margin
+		const margin = 4
+		inside := int(pt.X) >= cur.X-margin && int(pt.X) <= cur.X+cur.Width+margin &&
+			int(pt.Y) >= cur.Y-margin && int(pt.Y) <= cur.Y+cur.Height+margin
 
 		if hidden {
 			outsideSince = time.Time{}
@@ -665,8 +692,7 @@ func (w *Window) edgeAutoHideLoop() {
 			continue
 		}
 
-		// Currently revealed/expanded while edge-docked: auto-hide once pointer leaves cleanly.
-		if inside || hold || isLeftButtonDown() {
+		if inside || hold {
 			outsideSince = time.Time{}
 			continue
 		}
@@ -712,12 +738,7 @@ func (w *Window) handleMoveResizeFinished() {
 		w.capsuleBounds = newCap
 		w.expandedBounds = exp
 		w.mu.Unlock()
-		procSetWindowPos.Call(
-			hwnd, 0,
-			uintptr(int32(newCap.X)), uintptr(int32(newCap.Y)),
-			uintptr(int32(newCap.Width)), uintptr(int32(newCap.Height)),
-			SWP_NOZORDER|SWP_NOACTIVATE,
-		)
+		w.setWindowPosManaged(hwnd, 0, newCap, SWP_NOZORDER|SWP_NOACTIVATE)
 		if cb.OnEdgeDockedChanged != nil {
 			cb.OnEdgeDockedChanged(true, side, exp)
 		}
@@ -728,12 +749,7 @@ func (w *Window) handleMoveResizeFinished() {
 		side, snapped := DetectEdgeDock(bounds)
 		if side != "" {
 			if snapped != bounds && hwnd != 0 {
-				procSetWindowPos.Call(
-					hwnd, 0,
-					uintptr(int32(snapped.X)), uintptr(int32(snapped.Y)),
-					uintptr(int32(snapped.Width)), uintptr(int32(snapped.Height)),
-					SWP_NOZORDER|SWP_NOACTIVATE,
-				)
+				w.setWindowPosManaged(hwnd, 0, snapped, SWP_NOZORDER|SWP_NOACTIVATE)
 			}
 			capBounds, _ := ComputeCapsuleBounds(snapped, side)
 			w.mu.Lock()
@@ -917,11 +933,48 @@ func windowSubclassProc(hwnd, msg, wParam, lParam, uIdSubclass, dwRefData uintpt
 			}
 		}()
 
-	case msgID == WM_WINDOWPOSCHANGING:
-		if mode == domain.PinModeDesktop && lParam != 0 {
-			wp := (*WINDOWPOS)(unsafe.Pointer(lParam))
-			wp.HwndInsertAfter = HWND_BOTTOM
-			wp.Flags &^= SWP_NOZORDER
+	case msgID == WM_GETMINMAXINFO:
+		r, _, _ := procDefSubclassProc.Call(hwnd, msg, wParam, lParam)
+		if lParam != 0 {
+			mmi := (*MINMAXINFO)(unsafe.Pointer(lParam))
+			// Override Windows default SM_CXMINTRACK (~136px) so edge capsule can shrink cleanly to 24px wide / 22px tall.
+			if edgeHidden || collapsed {
+				mmi.PtMinTrackSize.X = 16
+				mmi.PtMinTrackSize.Y = 16
+			}
+		}
+		return r
+
+	case msgID == WM_MOUSEACTIVATE:
+		w.mu.Lock()
+		w.isFocused = true
+		w.mu.Unlock()
+
+	case msgID == WM_ACTIVATE:
+		activeState := wParam & 0xFFFF
+		if activeState != WA_INACTIVE {
+			w.mu.Lock()
+			w.isFocused = true
+			w.mu.Unlock()
+		} else {
+			w.mu.Lock()
+			w.isFocused = false
+			stillDragging := w.inSizeMove
+			hoverPreview := w.edgeDocked && !w.edgeHidden
+			w.mu.Unlock()
+			// When user clicks back to another app in Desktop-Pinned mode, settle cleanly back to the desktop layer.
+			if mode == domain.PinModeDesktop && !stillDragging && !hoverPreview {
+				go func() {
+					time.Sleep(40 * time.Millisecond)
+					w.mu.RLock()
+					shouldSink := w.pinMode == domain.PinModeDesktop && !w.isFocused && !w.inSizeMove && !(w.edgeDocked && !w.edgeHidden)
+					h := w.hwnd
+					w.mu.RUnlock()
+					if shouldSink && h != 0 {
+						procSetWindowPos.Call(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)
+					}
+				}()
+			}
 		}
 
 	case msgID == WM_SYSCOMMAND:
@@ -948,15 +1001,17 @@ func windowSubclassProc(hwnd, msg, wParam, lParam, uIdSubclass, dwRefData uintpt
 	case msgID == WM_ENTERSIZEMOVE:
 		w.mu.Lock()
 		w.inSizeMove = true
+		w.isFocused = true
 		w.mu.Unlock()
+		if mode == domain.PinModeDesktop {
+			procSetWindowPos.Call(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)
+		}
 
 	case msgID == WM_EXITSIZEMOVE:
 		w.mu.Lock()
 		w.inSizeMove = false
+		w.moveEnded = true
 		w.mu.Unlock()
-		r, _, _ := procDefSubclassProc.Call(hwnd, msg, wParam, lParam)
-		go w.handleMoveResizeFinished()
-		return r
 
 	case msgID == WM_POWERBROADCAST:
 		if wParam == PBT_APMRESUMEAUTOMATIC || wParam == PBT_APMRESUMESUSPEND {

@@ -115,7 +115,11 @@ const (
 	SW_RESTORE        = 9
 
 	WM_DESTROY           = 0x0002
+	WM_MOVE              = 0x0003
+	WM_ACTIVATE          = 0x0006
 	WM_SETTINGCHANGE     = 0x001A
+	WM_MOUSEACTIVATE     = 0x0021
+	WM_GETMINMAXINFO     = 0x0024
 	WM_WINDOWPOSCHANGING = 0x0046
 	WM_DISPLAYCHANGE     = 0x007E
 	WM_NCHITTEST         = 0x0084
@@ -125,6 +129,7 @@ const (
 	WM_ENTERSIZEMOVE     = 0x0231
 	WM_EXITSIZEMOVE      = 0x0232
 	WM_HOTKEY            = 0x0312
+	WA_INACTIVE          = 0
 	VK_LBUTTON           = 0x01
 	WM_LBUTTONUP         = 0x0202
 	WM_RBUTTONUP         = 0x0205
@@ -196,6 +201,14 @@ type RECT struct {
 
 type POINT struct {
 	X, Y int32
+}
+
+type MINMAXINFO struct {
+	PtReserved     POINT
+	PtMaxSize      POINT
+	PtMaxPosition  POINT
+	PtMinTrackSize POINT
+	PtMaxTrackSize POINT
 }
 
 type WINDOWPOS struct {

@@ -16,7 +16,7 @@ const (
 	capsuleLogicalH        = 116
 	topCapsuleLogicalW     = 136
 	topCapsuleLogicalH     = 22
-	edgeSnapThresholdDip   = 14
+	edgeSnapThresholdDip   = 22
 	anchorMarginPx         = 16
 )
 
