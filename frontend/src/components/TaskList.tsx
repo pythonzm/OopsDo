@@ -1,0 +1,87 @@
+import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CheckCircle2 } from "lucide-react";
+import { useAppStore } from "../store/useAppStore";
+import type { Task, TaskList as TaskListModel } from "../types";
+import { TaskRow } from "./TaskRow";
+import { CompletedDrawer } from "./CompletedDrawer";
+
+interface TaskListProps {
+  list: TaskListModel;
+  activeTasks: Task[];
+  completedTasks: Task[];
+}
+
+export function TaskList({ list, activeTasks, completedTasks }: TaskListProps) {
+  const reorderTasks = useAppStore((s) => s.reorderTasks);
+  const canDrag = list.sortMode === "manual";
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 5 },
+    }),
+  );
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    if (!canDrag) return;
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const oldIndex = activeTasks.findIndex((t) => t.id === active.id);
+    const newIndex = activeTasks.findIndex((t) => t.id === over.id);
+    if (oldIndex < 0 || newIndex < 0) return;
+
+    const reordered = arrayMove(activeTasks, oldIndex, newIndex);
+    void reorderTasks(
+      list.id,
+      reordered.map((t) => t.id),
+    );
+  };
+
+  return (
+    <div className="thin-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-2">
+      {activeTasks.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 py-10 text-center text-[var(--text-muted)]">
+          <CheckCircle2 className="h-8 w-8 opacity-40" />
+          <p className="text-xs">当前清单很清爽，在上方输入一条待办吧</p>
+        </div>
+      ) : canDrag ? (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext
+            items={activeTasks.map((t) => t.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            <div className="flex flex-col gap-1">
+              {activeTasks.map((task) => (
+                <TaskRow key={task.id} task={task} draggable />
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
+      ) : (
+        <div className="flex flex-col gap-1">
+          {activeTasks.map((task) => (
+            <TaskRow key={task.id} task={task} draggable={false} />
+          ))}
+        </div>
+      )}
+
+      <CompletedDrawer listId={list.id} tasks={completedTasks} />
+    </div>
+  );
+}

@@ -1,0 +1,25 @@
+//go:build !windows
+
+package main
+
+import (
+	"pintodo/internal/app"
+	"pintodo/internal/platform"
+)
+
+func initSingleInstance(_ platform.IPCAction, _ bool) (func(), bool) {
+	return func() {}, true
+}
+
+func startIPCListener(_ *app.App) {}
+
+func buildPlatformDeps(iconICO []byte) app.Deps {
+	return app.Deps{
+		Window:      &platform.NoopWindow{},
+		Tray:        platform.NoopTray{},
+		Hotkeys:     platform.NoopHotkeys{},
+		AutoStarter: platform.NoopAutoStarter{},
+		Notifier:    platform.NoopNotifier{},
+		IconICO:     iconICO,
+	}
+}

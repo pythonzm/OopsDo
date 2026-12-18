@@ -1,0 +1,3 @@
+# Use Top-Level Desktop Ownership Instead of SetParent to WorkerW
+
+For Desktop-Pinned mode on Windows 11 24H2/25H2 (build 26200), we keep PinTodo as a true top-level window owned by `Progman`/`WorkerW` via `GWLP_HWNDPARENT` plus a `SetWindowSubclass` `WM_WINDOWPOSCHANGING` (`HWND_BOTTOM`) guard and an `EVENT_SYSTEM_FOREGROUND` `Win+D` watchdog, rather than calling `SetParent(hwnd, WorkerW)`. Windows 11 24H2 refactored desktop window hosting (breaking classic `WorkerW` reparenting), and reparenting a WebView2 window into `explorer.exe` breaks IME keyboard input, DWM Acrylic blur, rounded corners, and Explorer-restart resilience.

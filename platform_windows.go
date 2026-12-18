@@ -1,0 +1,55 @@
+//go:build windows
+
+package main
+
+import (
+	"log"
+
+	"pintodo/internal/app"
+	"pintodo/internal/platform"
+	"pintodo/internal/platform/win32"
+)
+
+var activeLock *win32.InstanceLock
+
+func initSingleInstance(cliAction platform.IPCAction, hasCLIAction bool) (func(), bool) {
+	lock, isPrimary, err := win32.AcquireSingleInstance()
+	if err != nil {
+		log.Printf("main: acquire single instance failed (continuing): %v", err)
+		return func() {}, true
+	}
+	if !isPrimary {
+		act := cliAction
+		if !hasCLIAction {
+			act = platform.IPCAction{Action: "open"}
+		}
+		if err := win32.ForwardToPrimaryInstance(act); err != nil {
+			log.Printf("main: forward to primary instance failed: %v", err)
+		}
+		return func() {}, false
+	}
+	activeLock = lock
+	return func() { lock.Close() }, true
+}
+
+func startIPCListener(application *app.App) {
+	if activeLock == nil {
+		return
+	}
+	if err := activeLock.StartIPCServer(func(act platform.IPCAction) {
+		application.QueueIPCAction(act)
+	}); err != nil {
+		log.Printf("main: start IPC server failed: %v", err)
+	}
+}
+
+func buildPlatformDeps(iconICO []byte) app.Deps {
+	return app.Deps{
+		Window:      win32.NewWindow(),
+		Tray:        win32.NewTray(),
+		Hotkeys:     win32.NewHotkeyManager(),
+		AutoStarter: win32.NewAutoStarter(),
+		Notifier:    win32.NewToastNotifier(),
+		IconICO:     iconICO,
+	}
+}

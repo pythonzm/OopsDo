@@ -1,0 +1,3 @@
+# Use Custom URI Protocol and Named Pipe IPC for Interactive Toast Actions
+
+We route Windows Toast button clicks ("Snooze 10 min", "Mark Complete", and body open) through an `HKCU\Software\Classes\pintodo` URI protocol handler and a sub-15ms single-instance Windows Named Pipe forwarder (`go-winio`) that executes before Wails/WebView2 initializes, instead of registering a WinRT COM `INotificationActivationCallback` local server. This stays 100% pure Go (zero CGO), requires no MSIX packaging or administrator privileges, and reliably forwards actions whether PinTodo is already running or cold-started.

@@ -1,0 +1,15 @@
+{
+  "fixed": {
+    "file_version": "0.1.0.0"
+  },
+  "info": {
+    "0000": {
+      "ProductVersion": "0.1.0",
+      "CompanyName": "PinTodo",
+      "FileDescription": "PinTodo — Windows 桌面待办小工具",
+      "LegalCopyright": "Copyright © 2026 PinTodo",
+      "ProductName": "PinTodo",
+      "Comments": "Lightweight Windows 11 desktop-pinned todo widget"
+    }
+  }
+}

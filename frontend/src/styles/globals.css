@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+:root {
+  --surface-rgb: 24, 26, 32;
+  --surface-alpha: 0.78;
+  --panel-elevated: rgba(255, 255, 255, 0.06);
+  --panel-hover: rgba(255, 255, 255, 0.09);
+  --border-subtle: rgba(255, 255, 255, 0.13);
+  --text-primary: #f4f6fa;
+  --text-secondary: rgba(226, 232, 240, 0.72);
+  --text-muted: rgba(203, 213, 225, 0.48);
+  --accent: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.18);
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --surface-rgb: 248, 250, 252;
+  --panel-elevated: rgba(15, 23, 42, 0.045);
+  --panel-hover: rgba(15, 23, 42, 0.08);
+  --border-subtle: rgba(15, 23, 42, 0.11);
+  --text-primary: #0f172a;
+  --text-secondary: rgba(30, 41, 59, 0.74);
+  --text-muted: rgba(71, 85, 105, 0.62);
+  --accent: #0284c7;
+  --accent-soft: rgba(2, 132, 199, 0.14);
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+.widget-shell {
+  background-color: rgba(var(--surface-rgb), var(--surface-alpha));
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(20px) saturate(140%);
+}
+
+.wails-drag {
+  --wails-draggable: drag;
+}
+
+.wails-no-drag {
+  --wails-draggable: no-drag;
+}
+
+/* Thin, unobtrusive Fluent scrollbar */
+.thin-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.48);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
