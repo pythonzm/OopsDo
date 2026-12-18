@@ -85,7 +85,9 @@ export interface Settings {
   positionLocked: boolean;
   collapsed: boolean;
   collapseStyle: CollapseStyle;
-  dockSide: "left" | "right";
+  autoEdgeHide: boolean;
+  edgeDocked: boolean;
+  dockSide: "left" | "right" | "top";
   opacity: number;
   focusOpaque: boolean;
   theme: ThemeMode;
@@ -107,6 +109,7 @@ export interface BootstrapState {
   warning?: string;
   hotkeyStatus: HotkeyResult;
   canUndo: boolean;
+  edgeHidden: boolean;
 }
 
 export interface UndoResponse {

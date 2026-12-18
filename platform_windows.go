@@ -12,6 +12,10 @@ import (
 
 var activeLock *win32.InstanceLock
 
+func init() {
+	win32.EnablePerMonitorV2DPI()
+}
+
 func initSingleInstance(cliAction platform.IPCAction, hasCLIAction bool) (func(), bool) {
 	lock, isPrimary, err := win32.AcquireSingleInstance()
 	if err != nil {

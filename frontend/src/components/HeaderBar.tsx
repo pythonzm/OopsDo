@@ -18,10 +18,11 @@ interface HeaderBarProps {
 
 export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
   const settings = useAppStore((s) => s.settings);
-  const edgePreviewOpen = useAppStore((s) => s.edgePreviewOpen);
+  const edgeHidden = useAppStore((s) => s.edgeHidden);
   const togglePinMode = useAppStore((s) => s.togglePinMode);
   const togglePositionLock = useAppStore((s) => s.togglePositionLock);
   const toggleCollapse = useAppStore((s) => s.toggleCollapse);
+  const undockEdge = useAppStore((s) => s.undockEdge);
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
   const settingsOpen = useAppStore((s) => s.settingsOpen);
   const searchOpen = useAppStore((s) => s.searchOpen);
@@ -29,8 +30,9 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
   const hideToTray = useAppStore((s) => s.hideToTray);
 
   const isTopmost = settings.pinMode === "topmost";
-  const showFullControls = !settings.collapsed || edgePreviewOpen;
-  const dragClass = settings.positionLocked || edgePreviewOpen ? "" : "wails-drag";
+  const showFullControls = !settings.collapsed || !edgeHidden;
+  // Always keep header draggable when unlocked so users can drag an edge-docked window back to the desktop.
+  const dragClass = settings.positionLocked ? "" : "wails-drag";
 
   return (
     <header
@@ -50,6 +52,19 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
         <span className="rounded-full bg-[var(--panel-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
           {activeCount}
         </span>
+        {settings.edgeDocked && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void undockEdge();
+            }}
+            title="已开启贴边自动隐藏（点击取消贴边，或直接拖离屏幕边缘）"
+            className="wails-no-drag rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400 hover:bg-emerald-500/30"
+          >
+            贴边
+          </button>
+        )}
         {isTopmost && (
           <span className="hidden rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-medium text-sky-400 sm:inline">
             置顶

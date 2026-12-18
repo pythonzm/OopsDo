@@ -55,6 +55,7 @@ var (
 	procTrackPopupMenuEx              = user32.NewProc("TrackPopupMenuEx")
 	procDestroyMenu                   = user32.NewProc("DestroyMenu")
 	procGetCursorPos                  = user32.NewProc("GetCursorPos")
+	procGetAsyncKeyState              = user32.NewProc("GetAsyncKeyState")
 	procLookupIconIdFromDirectoryEx   = user32.NewProc("LookupIconIdFromDirectoryEx")
 	procCreateIconFromResourceEx      = user32.NewProc("CreateIconFromResourceEx")
 	procDestroyIcon                   = user32.NewProc("DestroyIcon")
@@ -63,6 +64,8 @@ var (
 	procGetModuleHandleW   = kernel32.NewProc("GetModuleHandleW")
 	procGetCurrentThreadId = kernel32.NewProc("GetCurrentThreadId")
 	procMulDiv             = kernel32.NewProc("MulDiv")
+
+	procSetProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
 
 	procDwmSetWindowAttribute = dwmapi.NewProc("DwmSetWindowAttribute")
 
@@ -78,8 +81,15 @@ var (
 )
 
 const (
-	GWL_EXSTYLE    = -20
+	GWL_STYLE       = -16
+	GWL_EXSTYLE     = -20
 	GWLP_HWNDPARENT = -8
+
+	WS_SYSMENU     = 0x00080000
+	WS_MINIMIZEBOX = 0x00020000
+	WS_MAXIMIZEBOX = 0x00010000
+
+	DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = ^uintptr(3) // (DPI_AWARENESS_CONTEXT)-4
 
 	WS_EX_TOOLWINDOW = 0x00000080
 	WS_EX_APPWINDOW  = 0x00040000
@@ -112,8 +122,10 @@ const (
 	WM_COMMAND           = 0x0111
 	WM_SYSCOMMAND        = 0x0112
 	WM_POWERBROADCAST    = 0x0218
+	WM_ENTERSIZEMOVE     = 0x0231
 	WM_EXITSIZEMOVE      = 0x0232
 	WM_HOTKEY            = 0x0312
+	VK_LBUTTON           = 0x01
 	WM_LBUTTONUP         = 0x0202
 	WM_RBUTTONUP         = 0x0205
 	WM_CONTEXTMENU       = 0x007B

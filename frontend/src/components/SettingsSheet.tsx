@@ -14,6 +14,58 @@ import { getBackend } from "../lib/wailsBridge";
 import { useAppStore } from "../store/useAppStore";
 import type { AnchorCorner, CollapseStyle, ThemeMode } from "../types";
 
+function formatKeyCombo(e: React.KeyboardEvent<HTMLInputElement>): string | null {
+  const mods: string[] = [];
+  if (e.ctrlKey) mods.push("Ctrl");
+  if (e.altKey) mods.push("Alt");
+  if (e.shiftKey) mods.push("Shift");
+  if (e.metaKey) mods.push("Win");
+
+  const code = e.code;
+  if (
+    code === "ControlLeft" ||
+    code === "ControlRight" ||
+    code === "AltLeft" ||
+    code === "AltRight" ||
+    code === "ShiftLeft" ||
+    code === "ShiftRight" ||
+    code === "MetaLeft" ||
+    code === "MetaRight"
+  ) {
+    return null;
+  }
+  if (mods.length === 0) return null;
+
+  let main = "";
+  if (code.startsWith("Key") && code.length === 4) {
+    main = code.slice(3);
+  } else if (code.startsWith("Digit") && code.length === 6) {
+    main = code.slice(5);
+  } else if (/^F([1-9]|1\d|2[0-4])$/.test(e.key)) {
+    main = e.key.toUpperCase();
+  } else {
+    const special: Record<string, string> = {
+      Space: "Space",
+      ArrowUp: "Up",
+      ArrowDown: "Down",
+      ArrowLeft: "Left",
+      ArrowRight: "Right",
+      Backquote: "`",
+      Minus: "-",
+      Equal: "=",
+      Home: "Home",
+      End: "End",
+      PageUp: "PageUp",
+      PageDown: "PageDown",
+      Insert: "Insert",
+      Delete: "Delete",
+    };
+    main = special[code] ?? "";
+  }
+  if (!main) return null;
+  return [...mods, main].join("+");
+}
+
 export function SettingsSheet() {
   const settings = useAppStore((s) => s.settings);
   const resolvedDataPath = useAppStore((s) => s.resolvedDataPath);
@@ -24,6 +76,7 @@ export function SettingsSheet() {
   const setFocusOpaque = useAppStore((s) => s.setFocusOpaque);
   const setTheme = useAppStore((s) => s.setTheme);
   const setCollapseStyle = useAppStore((s) => s.setCollapseStyle);
+  const setAutoEdgeHide = useAppStore((s) => s.setAutoEdgeHide);
   const anchorCorner = useAppStore((s) => s.anchorCorner);
   const setAutoStart = useAppStore((s) => s.setAutoStart);
   const updateHotkeys = useAppStore((s) => s.updateHotkeys);
@@ -71,7 +124,7 @@ export function SettingsSheet() {
   ];
 
   return (
-    <div className="absolute inset-0 top-[44px] z-20 flex flex-col bg-[rgb(var(--surface-rgb))] backdrop-blur-xl">
+    <div className="absolute inset-0 top-[44px] z-20 flex flex-col bg-[rgb(var(--surface-rgb))]">
       <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-2">
         <span className="text-xs font-semibold">设置</span>
         <button
@@ -175,6 +228,21 @@ export function SettingsSheet() {
               </button>
             ))}
           </div>
+
+          <label className="flex cursor-pointer items-center justify-between rounded-lg bg-[var(--panel-elevated)] px-2.5 py-2">
+            <div>
+              <div>窗口贴边自动隐藏</div>
+              <div className="text-[10px] text-[var(--text-muted)]">
+                拖到屏幕左 / 右 / 顶边缘后，移开鼠标自动收成细胶囊，悬停滑出
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.autoEdgeHide}
+              onChange={(e) => void setAutoEdgeHide(e.target.checked)}
+              className="h-4 w-4 accent-sky-400"
+            />
+          </label>
         </section>
 
         {/* Startup & Hotkeys */}
@@ -198,26 +266,46 @@ export function SettingsSheet() {
               <span className="text-[11px] text-[var(--text-secondary)]">呼出并快速记录</span>
               <input
                 value={quickAddHK}
-                onChange={(e) => setQuickAddHK(e.target.value)}
-                placeholder="Ctrl+Alt+N"
-                className="w-32 rounded border border-[var(--border-subtle)] bg-transparent px-2 py-0.5 text-right font-mono text-[11px] outline-none focus:border-[var(--accent)]"
+                readOnly
+                onKeyDown={(e) => {
+                  e.preventDefault();
+                  if (e.key === "Backspace" || e.key === "Delete") {
+                    setQuickAddHK("");
+                    return;
+                  }
+                  const combo = formatKeyCombo(e);
+                  if (combo) setQuickAddHK(combo);
+                }}
+                placeholder="按下组合键录制"
+                title="点击后直接按下快捷键组合（Backspace 清除）"
+                className="w-36 cursor-pointer rounded border border-[var(--border-subtle)] bg-transparent px-2 py-0.5 text-right font-mono text-[11px] outline-none focus:border-[var(--accent)]"
               />
             </div>
             {hotkeyStatus.quickAddErr && (
-              <div className="text-[10px] text-rose-400">{hotkeyStatus.quickAddErr}</div>
+              <div className="text-[10px] text-rose-500">{hotkeyStatus.quickAddErr}</div>
             )}
 
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] text-[var(--text-secondary)]">切换桌面 / 置顶</span>
               <input
                 value={togglePinHK}
-                onChange={(e) => setTogglePinHK(e.target.value)}
-                placeholder="Ctrl+Alt+P"
-                className="w-32 rounded border border-[var(--border-subtle)] bg-transparent px-2 py-0.5 text-right font-mono text-[11px] outline-none focus:border-[var(--accent)]"
+                readOnly
+                onKeyDown={(e) => {
+                  e.preventDefault();
+                  if (e.key === "Backspace" || e.key === "Delete") {
+                    setTogglePinHK("");
+                    return;
+                  }
+                  const combo = formatKeyCombo(e);
+                  if (combo) setTogglePinHK(combo);
+                }}
+                placeholder="按下组合键录制"
+                title="点击后直接按下快捷键组合（Backspace 清除）"
+                className="w-36 cursor-pointer rounded border border-[var(--border-subtle)] bg-transparent px-2 py-0.5 text-right font-mono text-[11px] outline-none focus:border-[var(--accent)]"
               />
             </div>
             {hotkeyStatus.togglePinErr && (
-              <div className="text-[10px] text-rose-400">{hotkeyStatus.togglePinErr}</div>
+              <div className="text-[10px] text-rose-500">{hotkeyStatus.togglePinErr}</div>
             )}
 
             <div className="flex items-center justify-between pt-1 text-[10px] text-[var(--text-muted)]">

@@ -45,6 +45,10 @@ jobs:
           go mod tidy
           go test -v ./internal/domain/... ./internal/storage/... ./internal/reminder/... ./internal/platform/... ./internal/mcp/...
 
+      - name: Embed Windows Icon & Manifest (.syso)
+        run: |
+          go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64
+
       - name: Build PinTodo.exe (Production Single-Binary)
         run: |
           New-Item -ItemType Directory -Force -Path build/bin | Out-Null

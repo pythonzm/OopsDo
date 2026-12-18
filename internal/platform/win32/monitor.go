@@ -9,12 +9,15 @@ import (
 )
 
 const (
-	minLogicalWidth   = 300
-	minLogicalHeight  = 260
-	collapsedLogicalH = 44
-	capsuleLogicalW   = 40
-	capsuleLogicalH   = 148
-	anchorMarginPx    = 16
+	minLogicalWidth        = 300
+	minLogicalHeight       = 260
+	collapsedLogicalH      = 44
+	capsuleLogicalW        = 24
+	capsuleLogicalH        = 116
+	topCapsuleLogicalW     = 136
+	topCapsuleLogicalH     = 22
+	edgeSnapThresholdDip   = 14
+	anchorMarginPx         = 16
 )
 
 type monitorMetrics struct {
@@ -50,9 +53,39 @@ func getMonitorMetricsForBounds(b domain.WindowBounds) monitorMetrics {
 	return monitorMetrics{work: mi.RcWork, dpi: dpi, ok: true}
 }
 
+// DetectEdgeDock checks whether the dragged window touches the left, right, or top edge of
+// its monitor's work area (within edgeSnapThresholdDip). Returns ("left"|"right"|"top"|"", snappedBounds).
+func DetectEdgeDock(b domain.WindowBounds) (string, domain.WindowBounds) {
+	m := getMonitorMetricsForBounds(b)
+	if !m.ok {
+		return "", b
+	}
+	threshold := int(mulDiv(edgeSnapThresholdDip, m.dpi, 96))
+	snapped := b
+
+	distLeft := b.X - int(m.work.Left)
+	distRight := int(m.work.Right) - (b.X + b.Width)
+	distTop := b.Y - int(m.work.Top)
+
+	// Prefer left/right over top if user drags into a top corner.
+	if distLeft <= threshold {
+		snapped.X = int(m.work.Left)
+		return "left", ClampBoundsToWorkArea(snapped, false, domain.CollapseStyleBar, "left")
+	}
+	if distRight <= threshold {
+		snapped.X = int(m.work.Right) - b.Width
+		return "right", ClampBoundsToWorkArea(snapped, false, domain.CollapseStyleBar, "right")
+	}
+	if distTop <= threshold {
+		snapped.Y = int(m.work.Top)
+		return "top", ClampBoundsToWorkArea(snapped, false, domain.CollapseStyleBar, "top")
+	}
+	return "", b
+}
+
 // ClampBoundsToWorkArea ensures the widget stays cleanly inside the nearest active monitor's
 // work area (excluding the taskbar), adapting minimum sizes to that monitor's DPI.
-func ClampBoundsToWorkArea(b domain.WindowBounds, collapsed bool, style domain.CollapseStyle) domain.WindowBounds {
+func ClampBoundsToWorkArea(b domain.WindowBounds, collapsed bool, style domain.CollapseStyle, dockSide string) domain.WindowBounds {
 	m := getMonitorMetricsForBounds(b)
 	if !m.ok {
 		return b
@@ -68,8 +101,13 @@ func ClampBoundsToWorkArea(b domain.WindowBounds, collapsed bool, style domain.C
 	h := b.Height
 
 	if collapsed && style == domain.CollapseStyleCapsule {
-		w = int(mulDiv(capsuleLogicalW, m.dpi, 96))
-		h = int(mulDiv(capsuleLogicalH, m.dpi, 96))
+		if dockSide == "top" {
+			w = int(mulDiv(topCapsuleLogicalW, m.dpi, 96))
+			h = int(mulDiv(topCapsuleLogicalH, m.dpi, 96))
+		} else {
+			w = int(mulDiv(capsuleLogicalW, m.dpi, 96))
+			h = int(mulDiv(capsuleLogicalH, m.dpi, 96))
+		}
 	} else {
 		minW := int(mulDiv(minLogicalWidth, m.dpi, 96))
 		if w < minW {
@@ -145,27 +183,48 @@ func ComputeAnchoredBounds(cur domain.WindowBounds, corner domain.AnchorCorner) 
 		out.X = int(m.work.Left) + (int(m.work.Right-m.work.Left)-cur.Width)/2
 		out.Y = int(m.work.Top) + (int(m.work.Bottom-m.work.Top)-cur.Height)/2
 	}
-	return ClampBoundsToWorkArea(out, false, domain.CollapseStyleBar)
+	return ClampBoundsToWorkArea(out, false, domain.CollapseStyleBar, "")
 }
 
-// ComputeCapsuleBounds docks the compact edge capsule flush to the nearest left/right monitor edge.
+// ComputeCapsuleBounds docks the compact edge capsule flush to the specified or nearest screen edge.
 func ComputeCapsuleBounds(cur domain.WindowBounds, preferredSide string) (domain.WindowBounds, string) {
 	m := getMonitorMetricsForBounds(cur)
 	if !m.ok {
 		side := preferredSide
-		if side != "left" && side != "right" {
+		if side != "left" && side != "right" && side != "top" {
 			side = "right"
+		}
+		if side == "top" {
+			return domain.WindowBounds{X: cur.X, Y: cur.Y, Width: topCapsuleLogicalW, Height: topCapsuleLogicalH}, side
 		}
 		return domain.WindowBounds{X: cur.X, Y: cur.Y, Width: capsuleLogicalW, Height: capsuleLogicalH}, side
 	}
 
 	side := preferredSide
-	centerX := cur.X + cur.Width/2
-	midX := int(m.work.Left+m.work.Right) / 2
-	if centerX < midX {
-		side = "left"
-	} else {
-		side = "right"
+	if side != "left" && side != "right" && side != "top" {
+		centerX := cur.X + cur.Width/2
+		midX := int(m.work.Left+m.work.Right) / 2
+		if centerX < midX {
+			side = "left"
+		} else {
+			side = "right"
+		}
+	}
+
+	if side == "top" {
+		w := int(mulDiv(topCapsuleLogicalW, m.dpi, 96))
+		h := int(mulDiv(topCapsuleLogicalH, m.dpi, 96))
+		x := cur.X + (cur.Width-w)/2
+		pad := int(mulDiv(12, m.dpi, 96))
+		minX := int(m.work.Left) + pad
+		maxX := int(m.work.Right) - w - pad
+		if x < minX {
+			x = minX
+		}
+		if x > maxX {
+			x = maxX
+		}
+		return domain.WindowBounds{X: x, Y: int(m.work.Top), Width: w, Height: h}, "top"
 	}
 
 	w := int(mulDiv(capsuleLogicalW, m.dpi, 96))
@@ -174,9 +233,13 @@ func ComputeCapsuleBounds(cur domain.WindowBounds, preferredSide string) (domain
 	if side == "left" {
 		x = int(m.work.Left)
 	}
-	y := cur.Y
-	minY := int(m.work.Top) + int(mulDiv(12, m.dpi, 96))
-	maxY := int(m.work.Bottom) - h - int(mulDiv(12, m.dpi, 96))
+	y := cur.Y + (cur.Height-h)/4
+	if cur.Height <= h+20 {
+		y = cur.Y
+	}
+	pad := int(mulDiv(12, m.dpi, 96))
+	minY := int(m.work.Top) + pad
+	maxY := int(m.work.Bottom) - h - pad
 	if y < minY {
 		y = minY
 	}
@@ -186,7 +249,7 @@ func ComputeCapsuleBounds(cur domain.WindowBounds, preferredSide string) (domain
 	return domain.WindowBounds{X: x, Y: y, Width: w, Height: h}, side
 }
 
-// ComputeEdgePreviewBounds slides out a full-size interactive preview card anchored to the same edge.
+// ComputeEdgePreviewBounds slides out a full-size interactive card flush with the docked screen edge.
 func ComputeEdgePreviewBounds(capsule domain.WindowBounds, expanded domain.WindowBounds, dockSide string) domain.WindowBounds {
 	m := getMonitorMetricsForBounds(capsule)
 	if !m.ok {
@@ -200,16 +263,30 @@ func ComputeEdgePreviewBounds(capsule domain.WindowBounds, expanded domain.Windo
 	if h < int(mulDiv(minLogicalHeight, m.dpi, 96)) {
 		h = int(mulDiv(540, m.dpi, 96))
 	}
-	gap := int(mulDiv(8, m.dpi, 96))
-	x := int(m.work.Right) - w - gap
-	if dockSide == "left" {
-		x = int(m.work.Left) + gap
+
+	var out domain.WindowBounds
+	switch dockSide {
+	case "left":
+		out = domain.WindowBounds{
+			X:      int(m.work.Left),
+			Y:      expanded.Y,
+			Width:  w,
+			Height: h,
+		}
+	case "top":
+		out = domain.WindowBounds{
+			X:      expanded.X,
+			Y:      int(m.work.Top),
+			Width:  w,
+			Height: h,
+		}
+	default: // right
+		out = domain.WindowBounds{
+			X:      int(m.work.Right) - w,
+			Y:      expanded.Y,
+			Width:  w,
+			Height: h,
+		}
 	}
-	out := domain.WindowBounds{
-		X:      x,
-		Y:      capsule.Y,
-		Width:  w,
-		Height: h,
-	}
-	return ClampBoundsToWorkArea(out, false, domain.CollapseStyleBar)
+	return ClampBoundsToWorkArea(out, false, domain.CollapseStyleBar, dockSide)
 }

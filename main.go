@@ -50,21 +50,26 @@ func main() {
 	cfg := application.InitialSettings()
 	initWidth := cfg.Bounds.Width
 	initHeight := cfg.Bounds.Height
-	if cfg.Collapsed {
-		if cfg.CollapseStyle == domain.CollapseStyleCapsule {
-			initWidth = 40
-			initHeight = 148
+	startAsCapsule := (cfg.Collapsed && cfg.CollapseStyle == domain.CollapseStyleCapsule) ||
+		(cfg.EdgeDocked && cfg.AutoEdgeHide && !cfg.Collapsed)
+	if startAsCapsule {
+		if cfg.DockSide == "top" {
+			initWidth = 136
+			initHeight = 22
 		} else {
-			initHeight = 44
+			initWidth = 24
+			initHeight = 116
 		}
+	} else if cfg.Collapsed {
+		initHeight = 44
 	}
 
 	err := wails.Run(&options.App{
 		Title:             app.WindowTitle,
 		Width:             initWidth,
 		Height:            initHeight,
-		MinWidth:          36,
-		MinHeight:         44,
+		MinWidth:          20,
+		MinHeight:         20,
 		Frameless:         true,
 		AlwaysOnTop:       cfg.PinMode == domain.PinModeTopmost,
 		DisableResize:     false,

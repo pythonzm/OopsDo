@@ -16,7 +16,7 @@ import type {
 } from "../types";
 
 const DEFAULT_SETTINGS: Settings = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   bounds: { x: 80, y: 80, width: 360, height: 540 },
   expandedBounds: { x: 80, y: 80, width: 360, height: 540 },
   expandedHeight: 540,
@@ -24,6 +24,8 @@ const DEFAULT_SETTINGS: Settings = {
   positionLocked: false,
   collapsed: false,
   collapseStyle: "bar",
+  autoEdgeHide: true,
+  edgeDocked: false,
   dockSide: "right",
   opacity: 0.78,
   focusOpaque: true,
@@ -65,12 +67,13 @@ interface AppStore {
   searchOpen: boolean;
   searchQuery: string;
   searchAllLists: boolean;
-  edgePreviewOpen: boolean;
+  edgeHidden: boolean;
   quickAddFocusTick: number;
 
   init(): Promise<void>;
   setWorkspace(ws: WorkspaceData): void;
   setSettings(cfg: Settings): void;
+  setEdgeHidden(hidden: boolean): void;
   setSystemDark(dark: boolean): void;
   setExpandedTaskId(id: string | null): void;
   setSettingsOpen(open: boolean): void;
@@ -120,6 +123,9 @@ interface AppStore {
   toggleCollapse(): Promise<void>;
   setCollapseStyle(style: CollapseStyle): Promise<void>;
   setEdgePreview(open: boolean): Promise<void>;
+  setAutoEdgeHide(enabled: boolean): Promise<void>;
+  setEdgeHold(hold: boolean): Promise<void>;
+  undockEdge(): Promise<void>;
   anchorCorner(corner: AnchorCorner): Promise<void>;
   setOpacity(opacity: number): Promise<void>;
   setFocusOpaque(enabled: boolean): Promise<void>;
@@ -146,6 +152,7 @@ function applyBootstrap(set: (partial: Partial<AppStore>) => void, b: BootstrapS
     warning: b.warning ?? "",
     hotkeyStatus: b.hotkeyStatus ?? {},
     canUndo: Boolean(b.canUndo),
+    edgeHidden: Boolean(b.edgeHidden),
   });
 }
 
@@ -165,7 +172,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   searchOpen: false,
   searchQuery: "",
   searchAllLists: false,
-  edgePreviewOpen: false,
+  edgeHidden: false,
   quickAddFocusTick: 0,
 
   async init() {
@@ -179,7 +186,20 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   setWorkspace: (workspace) => set({ workspace }),
-  setSettings: (settings) => set({ settings }),
+  setSettings: (settings) => {
+    const prevDocked = get().settings.edgeDocked;
+    set({ settings });
+    if (!prevDocked && settings.edgeDocked) {
+      const sideLabel =
+        settings.dockSide === "left"
+          ? "左侧"
+          : settings.dockSide === "top"
+            ? "顶部"
+            : "右侧";
+      get().showBanner(`已贴靠屏幕${sideLabel}，移开鼠标自动隐藏`);
+    }
+  },
+  setEdgeHidden: (edgeHidden) => set({ edgeHidden }),
   setSystemDark: (systemDark) => set({ systemDark }),
   setExpandedTaskId: (expandedTaskId) => set({ expandedTaskId }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
@@ -575,7 +595,11 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const api = getBackend();
     if (!api) return;
     const cfg = await api.ToggleCollapse();
-    set({ settings: cfg, settingsOpen: false, edgePreviewOpen: false });
+    set({
+      settings: cfg,
+      settingsOpen: false,
+      edgeHidden: cfg.collapsed && cfg.collapseStyle === "capsule",
+    });
   },
 
   async setCollapseStyle(style) {
@@ -583,18 +607,47 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set((s) => ({ settings: { ...s.settings, collapseStyle: style } }));
     if (!api) return;
     const cfg = await api.SetCollapseStyle(style);
-    set({ settings: cfg, edgePreviewOpen: false });
+    set({
+      settings: cfg,
+      edgeHidden: cfg.collapsed && cfg.collapseStyle === "capsule",
+    });
   },
 
   async setEdgePreview(open) {
-    const s = get();
-    if (!s.settings.collapsed || s.settings.collapseStyle !== "capsule") return;
-    if (s.edgePreviewOpen === open) return;
-    set({ edgePreviewOpen: open });
     const api = getBackend();
     if (api) {
       await api.SetEdgePreview(open);
     }
+  },
+
+  async setAutoEdgeHide(enabled) {
+    set((s) => ({
+      settings: {
+        ...s.settings,
+        autoEdgeHide: enabled,
+        edgeDocked: enabled ? s.settings.edgeDocked : false,
+      },
+      edgeHidden: enabled ? s.edgeHidden : false,
+    }));
+    const api = getBackend();
+    if (!api) return;
+    const cfg = await api.SetAutoEdgeHide(enabled);
+    set({ settings: cfg });
+  },
+
+  async setEdgeHold(hold) {
+    const api = getBackend();
+    if (api) {
+      await api.SetEdgeHold(hold);
+    }
+  },
+
+  async undockEdge() {
+    const api = getBackend();
+    if (!api) return;
+    const cfg = await api.UndockEdge();
+    set({ settings: cfg, edgeHidden: false });
+    get().showBanner("已解除贴边自动隐藏");
   },
 
   async anchorCorner(corner) {
@@ -602,7 +655,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     if (!api) return;
     try {
       const cfg = await api.AnchorCorner(corner);
-      set({ settings: cfg, edgePreviewOpen: false });
+      set({ settings: cfg, edgeHidden: false });
       get().showBanner("已对齐到指定屏幕位置");
     } catch (e) {
       get().showBanner(String(e));

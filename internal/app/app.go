@@ -152,7 +152,9 @@ func (a *App) DomReady(ctx context.Context) {
 
 	if a.deps.Window != nil {
 		if err := a.deps.Window.Attach(WindowTitle, cfg, platform.WindowCallbacks{
-			OnBoundsChanged: a.onWindowBoundsChanged,
+			OnBoundsChanged:     a.onWindowBoundsChanged,
+			OnEdgeDockedChanged: a.onEdgeDockedChanged,
+			OnEdgeHiddenChanged: a.onEdgeHiddenChanged,
 			OnPowerResume: func() {
 				a.scheduler.TriggerCatchUp()
 			},
@@ -312,6 +314,33 @@ func (a *App) onWindowBoundsChanged(bounds domain.WindowBounds) {
 		log.Printf("app: save bounds failed: %v", err)
 	}
 	a.emit(EventSettingsUpdated, cfg)
+}
+
+func (a *App) onEdgeDockedChanged(docked bool, side string, expandedBounds domain.WindowBounds) {
+	a.mu.Lock()
+	a.settings.EdgeDocked = docked
+	if side == "left" || side == "right" || side == "top" {
+		a.settings.DockSide = side
+	}
+	if expandedBounds.Width >= 300 && expandedBounds.Height >= 260 {
+		a.settings.Bounds = expandedBounds
+		a.settings.ExpandedBounds = expandedBounds
+		a.settings.ExpandedHeight = expandedBounds.Height
+	}
+	cfg := a.settings
+	a.mu.Unlock()
+
+	if err := a.store.SaveSettings(a.settingsPath, cfg); err != nil {
+		log.Printf("app: save edge dock state failed: %v", err)
+	}
+	a.emit(EventSettingsUpdated, cfg)
+}
+
+func (a *App) onEdgeHiddenChanged(hidden bool) {
+	a.mu.Lock()
+	a.edgePreview = !hidden && (a.settings.EdgeDocked || (a.settings.Collapsed && a.settings.CollapseStyle == domain.CollapseStyleCapsule))
+	a.mu.Unlock()
+	a.emit(EventEdgeHiddenChanged, hidden)
 }
 
 func (a *App) persistWorkspace() error {

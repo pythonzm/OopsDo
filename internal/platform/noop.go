@@ -12,6 +12,12 @@ func (n *NoopWindow) Attach(_ string, initial domain.Settings, _ WindowCallbacks
 }
 func (n *NoopWindow) ApplyPinMode(domain.PinMode) error { return nil }
 func (n *NoopWindow) SetPositionLocked(bool)            {}
+func (n *NoopWindow) SetAutoEdgeHide(bool)              {}
+func (n *NoopWindow) SetEdgeHold(bool)                  {}
+func (n *NoopWindow) UndockEdge(expandedBounds domain.WindowBounds) (domain.WindowBounds, error) {
+	n.bounds = expandedBounds
+	return n.bounds, nil
+}
 func (n *NoopWindow) SetCollapsed(collapsed bool, style domain.CollapseStyle, expandedBounds domain.WindowBounds, dockSide string) (domain.WindowBounds, string, error) {
 	if collapsed {
 		if style == domain.CollapseStyleCapsule {

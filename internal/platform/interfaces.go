@@ -10,6 +10,8 @@ type IPCAction struct {
 
 type WindowCallbacks struct {
 	OnBoundsChanged      func(bounds domain.WindowBounds)
+	OnEdgeDockedChanged  func(docked bool, side string, expandedBounds domain.WindowBounds)
+	OnEdgeHiddenChanged  func(hidden bool)
 	OnPowerResume        func()
 	OnSystemThemeChanged func(isDark bool)
 	OnTaskbarCreated     func()
@@ -19,6 +21,9 @@ type WindowController interface {
 	Attach(windowTitle string, initial domain.Settings, cb WindowCallbacks) error
 	ApplyPinMode(mode domain.PinMode) error
 	SetPositionLocked(locked bool)
+	SetAutoEdgeHide(enabled bool)
+	SetEdgeHold(hold bool)
+	UndockEdge(expandedBounds domain.WindowBounds) (domain.WindowBounds, error)
 	SetCollapsed(collapsed bool, style domain.CollapseStyle, expandedBounds domain.WindowBounds, dockSide string) (domain.WindowBounds, string, error)
 	SetEdgePreview(open bool, expandedBounds domain.WindowBounds, dockSide string) (domain.WindowBounds, error)
 	AnchorToCorner(corner domain.AnchorCorner) (domain.WindowBounds, error)

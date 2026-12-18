@@ -20,6 +20,7 @@ type BootstrapState struct {
 	Warning          string                `json:"warning,omitempty"`
 	HotkeyStatus     platform.HotkeyResult `json:"hotkeyStatus"`
 	CanUndo          bool                  `json:"canUndo"`
+	EdgeHidden       bool                  `json:"edgeHidden"`
 }
 
 type UndoResponse struct {
@@ -49,12 +50,15 @@ func (a *App) Bootstrap() BootstrapState {
 	dataPath := a.dataPath
 	warn := a.warning
 	hk := a.hotkeyStatus
+	preview := a.edgePreview
 	a.mu.RUnlock()
 
 	sysDark := true
 	if a.deps.Window != nil {
 		sysDark = a.deps.Window.IsSystemDarkTheme()
 	}
+	startHidden := (cfg.Collapsed && cfg.CollapseStyle == domain.CollapseStyleCapsule) ||
+		(cfg.EdgeDocked && cfg.AutoEdgeHide && !cfg.Collapsed)
 	return BootstrapState{
 		Workspace:        a.svc.Snapshot(),
 		Settings:         cfg,
@@ -63,6 +67,7 @@ func (a *App) Bootstrap() BootstrapState {
 		Warning:          warn,
 		HotkeyStatus:     hk,
 		CanUndo:          a.svc.CanUndo(),
+		EdgeHidden:       startHidden && !preview,
 	}
 }
 
@@ -474,7 +479,8 @@ func (a *App) SetCollapseStyle(style string) (domain.Settings, error) {
 
 func (a *App) SetEdgePreview(open bool) error {
 	cfg := a.InitialSettings()
-	if !cfg.Collapsed || cfg.CollapseStyle != domain.CollapseStyleCapsule {
+	eligible := (cfg.EdgeDocked && cfg.AutoEdgeHide) || (cfg.Collapsed && cfg.CollapseStyle == domain.CollapseStyleCapsule)
+	if !eligible {
 		return nil
 	}
 	a.mu.Lock()
@@ -487,19 +493,58 @@ func (a *App) SetEdgePreview(open bool) error {
 	return nil
 }
 
+func (a *App) SetAutoEdgeHide(enabled bool) (domain.Settings, error) {
+	cfg := a.InitialSettings()
+	cfg.AutoEdgeHide = enabled
+	if !enabled {
+		cfg.EdgeDocked = false
+	}
+	if a.deps.Window != nil {
+		a.deps.Window.SetAutoEdgeHide(enabled)
+	}
+	if err := a.persistSettings(cfg); err != nil {
+		return domain.Settings{}, err
+	}
+	return cfg, nil
+}
+
+func (a *App) SetEdgeHold(hold bool) {
+	if a.deps.Window != nil {
+		a.deps.Window.SetEdgeHold(hold)
+	}
+}
+
+func (a *App) UndockEdge() (domain.Settings, error) {
+	cfg := a.InitialSettings()
+	cfg.EdgeDocked = false
+	cfg.Collapsed = false
+	a.mu.Lock()
+	a.edgePreview = false
+	a.mu.Unlock()
+	if a.deps.Window != nil {
+		if b, err := a.deps.Window.UndockEdge(cfg.ExpandedBounds); err == nil {
+			cfg.Bounds = b
+			cfg.ExpandedBounds = b
+			cfg.ExpandedHeight = b.Height
+		}
+	}
+	if err := a.persistSettings(cfg); err != nil {
+		return domain.Settings{}, err
+	}
+	return cfg, nil
+}
+
 func (a *App) AnchorCorner(corner string) (domain.Settings, error) {
 	ac := domain.AnchorCorner(corner)
 	if !ac.Valid() {
 		return domain.Settings{}, fmt.Errorf("invalid anchor corner: %s", corner)
 	}
 	cfg := a.InitialSettings()
-	if cfg.Collapsed {
-		var err error
-		cfg, err = a.ToggleCollapse()
-		if err != nil {
-			return domain.Settings{}, err
-		}
-	}
+	cfg.Collapsed = false
+	cfg.EdgeDocked = false
+	a.mu.Lock()
+	a.edgePreview = false
+	a.mu.Unlock()
 	if a.deps.Window != nil {
 		b, err := a.deps.Window.AnchorToCorner(ac)
 		if err != nil {

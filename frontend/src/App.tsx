@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, RotateCcw, X } from "lucide-react";
 import { onWailsEvent } from "./lib/wailsBridge";
 import { sortActiveTasks, sortCompletedTasks } from "./lib/sortTasks";
@@ -20,7 +20,11 @@ function matchesSearch(t: Task, q: string): boolean {
   if (t.subtasks.some((s) => s.title.toLowerCase().includes(q))) {
     return true;
   }
-  if ((t.links ?? []).some((l) => l.label.toLowerCase().includes(q) || l.target.toLowerCase().includes(q))) {
+  if (
+    (t.links ?? []).some(
+      (l) => l.label.toLowerCase().includes(q) || l.target.toLowerCase().includes(q),
+    )
+  ) {
     return true;
   }
   return false;
@@ -38,15 +42,17 @@ export function App() {
   const searchOpen = useAppStore((s) => s.searchOpen);
   const searchQuery = useAppStore((s) => s.searchQuery);
   const searchAllLists = useAppStore((s) => s.searchAllLists);
-  const edgePreviewOpen = useAppStore((s) => s.edgePreviewOpen);
+  const expandedTaskId = useAppStore((s) => s.expandedTaskId);
+  const edgeHidden = useAppStore((s) => s.edgeHidden);
 
   const setWorkspace = useAppStore((s) => s.setWorkspace);
   const setSettings = useAppStore((s) => s.setSettings);
+  const setEdgeHidden = useAppStore((s) => s.setEdgeHidden);
+  const setEdgeHold = useAppStore((s) => s.setEdgeHold);
   const setSystemDark = useAppStore((s) => s.setSystemDark);
   const setExpandedTaskId = useAppStore((s) => s.setExpandedTaskId);
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
   const setSearchOpen = useAppStore((s) => s.setSearchOpen);
-  const setEdgePreview = useAppStore((s) => s.setEdgePreview);
   const triggerQuickAddFocus = useAppStore((s) => s.triggerQuickAddFocus);
   const dismissWarning = useAppStore((s) => s.dismissWarning);
   const undo = useAppStore((s) => s.undo);
@@ -54,13 +60,14 @@ export function App() {
 
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const leaveTimerRef = useRef<number | null>(null);
+  const [typingInField, setTypingInField] = useState(false);
 
   useEffect(() => {
     void init();
     const unsubs = [
       onWailsEvent<WorkspaceData>("workspace:updated", (ws) => setWorkspace(ws)),
       onWailsEvent<Settings>("settings:updated", (cfg) => setSettings(cfg)),
+      onWailsEvent<boolean>("ui:edge-hidden-changed", (hidden) => setEdgeHidden(Boolean(hidden))),
       onWailsEvent<boolean>("theme:system-changed", (dark) => setSystemDark(dark)),
       onWailsEvent("ui:focus-quick-add", () => triggerQuickAddFocus()),
       onWailsEvent("ui:open-settings", () => setSettingsOpen(true)),
@@ -82,6 +89,7 @@ export function App() {
   }, [
     handleFilesDropped,
     init,
+    setEdgeHidden,
     setExpandedTaskId,
     setSettings,
     setSettingsOpen,
@@ -90,16 +98,26 @@ export function App() {
     triggerQuickAddFocus,
   ]);
 
-  // Track window focus & keyboard shortcuts (Ctrl+Z undo, Ctrl+F search, Escape close).
+  // Track focus, editable field typing (for edge auto-hide hold), and keyboard shortcuts.
   useEffect(() => {
-    const onFocus = () => setFocused(true);
-    const onBlur = () => setFocused(false);
+    const isEditable = (el: Element | null) =>
+      el instanceof HTMLInputElement ||
+      el instanceof HTMLTextAreaElement ||
+      el instanceof HTMLSelectElement ||
+      (el instanceof HTMLElement && el.isContentEditable);
+
+    const syncTyping = () => setTypingInField(isEditable(document.activeElement));
+    const onFocus = () => {
+      setFocused(true);
+      syncTyping();
+    };
+    const onBlur = () => {
+      setFocused(false);
+      setTypingInField(false);
+    };
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const inEditable =
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target?.isContentEditable;
+      const target = e.target as Element | null;
+      const inEditable = isEditable(target);
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
         e.preventDefault();
@@ -123,13 +141,23 @@ export function App() {
 
     window.addEventListener("focus", onFocus);
     window.addEventListener("blur", onBlur);
+    document.addEventListener("focusin", syncTyping);
+    document.addEventListener("focusout", syncTyping);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("blur", onBlur);
+      document.removeEventListener("focusin", syncTyping);
+      document.removeEventListener("focusout", syncTyping);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [searchOpen, setSearchOpen, setSettingsOpen, settingsOpen, undo]);
+
+  // Pause Win32 edge auto-hide while user is actively typing, editing task details, searching, or in Settings.
+  useEffect(() => {
+    const hold = typingInField || settingsOpen || searchOpen || expandedTaskId !== null;
+    void setEdgeHold(hold);
+  }, [typingInField, settingsOpen, searchOpen, expandedTaskId, setEdgeHold]);
 
   // Apply resolved Dark/Light theme and live CSS background opacity (boosted on hover/focus when enabled).
   useEffect(() => {
@@ -137,13 +165,23 @@ export function App() {
       settings.theme === "dark" || (settings.theme === "system" && systemDark);
     document.documentElement.dataset.theme = resolvedDark ? "dark" : "light";
 
-    const isActiveInteraction = hovered || focused || settingsOpen || edgePreviewOpen;
+    const isActiveInteraction = hovered || focused || settingsOpen || (settings.edgeDocked && !edgeHidden);
     const effectiveOpacity =
       settings.focusOpaque && isActiveInteraction
         ? Math.max(settings.opacity, 0.92)
         : settings.opacity;
     document.documentElement.style.setProperty("--surface-alpha", String(effectiveOpacity));
-  }, [settings.theme, settings.opacity, settings.focusOpaque, systemDark, hovered, focused, settingsOpen, edgePreviewOpen]);
+  }, [
+    settings.theme,
+    settings.opacity,
+    settings.focusOpaque,
+    settings.edgeDocked,
+    systemDark,
+    hovered,
+    focused,
+    settingsOpen,
+    edgeHidden,
+  ]);
 
   const activeList = useMemo(() => {
     return (
@@ -190,39 +228,17 @@ export function App() {
     return { activeTasks: active, completedTasks: completed, overdueCount: overdue };
   }, [activeList, isFiltered, searchAllLists, trimmedQuery, workspace.tasks]);
 
-  // Edge Capsule collapsed presentation (docked flush to left/right edge).
-  if (settings.collapsed && settings.collapseStyle === "capsule" && !edgePreviewOpen) {
+  // Render compact Edge Capsule whenever Win32 edge-hide has retracted the window.
+  if (edgeHidden) {
     return <EdgeCapsule activeCount={activeTasks.length} overdueCount={overdueCount} />;
   }
 
-  const handleMouseEnter = () => {
-    if (leaveTimerRef.current) {
-      window.clearTimeout(leaveTimerRef.current);
-      leaveTimerRef.current = null;
-    }
-    setHovered(true);
-  };
-
-  const handleMouseLeave = () => {
-    setHovered(false);
-    if (settings.collapsed && settings.collapseStyle === "capsule" && edgePreviewOpen) {
-      leaveTimerRef.current = window.setTimeout(() => {
-        const activeEl = document.activeElement;
-        const typing =
-          activeEl instanceof HTMLInputElement || activeEl instanceof HTMLTextAreaElement;
-        if (!typing) {
-          void setEdgePreview(false);
-        }
-      }, 280);
-    }
-  };
-
-  const showBody = !settings.collapsed || edgePreviewOpen;
+  const showBody = !settings.collapsed || settings.collapseStyle === "capsule";
 
   return (
     <div
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       className="widget-shell relative flex h-screen w-screen flex-col overflow-hidden rounded-xl"
     >
       <HeaderBar

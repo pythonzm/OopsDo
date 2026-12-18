@@ -44,6 +44,9 @@ interface GoAppBindings {
   ToggleCollapse(): Promise<Settings>;
   SetCollapseStyle(style: string): Promise<Settings>;
   SetEdgePreview(open: boolean): Promise<void>;
+  SetAutoEdgeHide(enabled: boolean): Promise<Settings>;
+  SetEdgeHold(hold: boolean): Promise<void>;
+  UndockEdge(): Promise<Settings>;
   AnchorCorner(corner: string): Promise<Settings>;
   SetOpacity(opacity: number): Promise<Settings>;
   SetFocusOpaque(enabled: boolean): Promise<Settings>;

@@ -7,6 +7,7 @@ const (
 	EventOpenSettings       = "ui:open-settings"
 	EventHighlightTask      = "ui:highlight-task"
 	EventFilesDropped       = "ui:files-dropped"
+	EventEdgeHiddenChanged  = "ui:edge-hidden-changed"
 	EventSystemThemeChanged = "theme:system-changed"
 	EventWarning            = "app:warning"
 )

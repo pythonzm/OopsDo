@@ -4,7 +4,7 @@ import "time"
 
 const (
 	WorkspaceSchemaVersion = 1
-	SettingsSchemaVersion  = 1
+	SettingsSchemaVersion  = 2
 	DefaultListName        = "待办"
 )
 
@@ -183,7 +183,9 @@ type Settings struct {
 	PositionLocked bool          `json:"positionLocked"`
 	Collapsed      bool          `json:"collapsed"`
 	CollapseStyle  CollapseStyle `json:"collapseStyle"`
-	DockSide       string        `json:"dockSide"` // "left" | "right"
+	AutoEdgeHide   bool          `json:"autoEdgeHide"`
+	EdgeDocked     bool          `json:"edgeDocked"`
+	DockSide       string        `json:"dockSide"` // "left" | "right" | "top"
 	Opacity        float64       `json:"opacity"`
 	FocusOpaque    bool          `json:"focusOpaque"`
 	Theme          ThemeMode     `json:"theme"`
@@ -208,6 +210,8 @@ func DefaultSettings() Settings {
 		PositionLocked: false,
 		Collapsed:      false,
 		CollapseStyle:  CollapseStyleBar,
+		AutoEdgeHide:   true,
+		EdgeDocked:     false,
 		DockSide:       "right",
 		Opacity:        0.78,
 		FocusOpaque:    true,
@@ -233,13 +237,14 @@ func ClampOpacity(v float64) float64 {
 
 func NormalizeSettings(s Settings) Settings {
 	def := DefaultSettings()
-	if s.SchemaVersion <= 0 {
+	if s.SchemaVersion < 2 {
+		s.AutoEdgeHide = true
 		s.SchemaVersion = SettingsSchemaVersion
 	}
-	if s.Bounds.Width < 36 {
+	if s.Bounds.Width < 20 {
 		s.Bounds.Width = def.Bounds.Width
 	}
-	if s.Bounds.Height < 44 {
+	if s.Bounds.Height < 20 {
 		s.Bounds.Height = def.Bounds.Height
 	}
 	if s.ExpandedHeight < 260 {
@@ -250,7 +255,7 @@ func NormalizeSettings(s Settings) Settings {
 		}
 	}
 	if s.ExpandedBounds.Width < 300 || s.ExpandedBounds.Height < 260 {
-		if !s.Collapsed && s.Bounds.Width >= 300 && s.Bounds.Height >= 260 {
+		if !s.Collapsed && !s.EdgeDocked && s.Bounds.Width >= 300 && s.Bounds.Height >= 260 {
 			s.ExpandedBounds = s.Bounds
 		} else {
 			s.ExpandedBounds = WindowBounds{
@@ -267,7 +272,7 @@ func NormalizeSettings(s Settings) Settings {
 	if !s.CollapseStyle.Valid() {
 		s.CollapseStyle = def.CollapseStyle
 	}
-	if s.DockSide != "left" && s.DockSide != "right" {
+	if s.DockSide != "left" && s.DockSide != "right" && s.DockSide != "top" {
 		s.DockSide = def.DockSide
 	}
 	if s.Opacity == 0 {
