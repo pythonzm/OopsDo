@@ -136,7 +136,7 @@ func (v *Verifier) VerifyOffline(rawKey string) (Status, error) {
 		return FreeStatus(), errors.New("malformed license key")
 	}
 
-	enc := base64.RawURLEncoding
+	enc := base64.RawURLEncoding.Strict()
 	payload, err := enc.DecodeString(parts[0])
 	if err != nil {
 		return FreeStatus(), errors.New("invalid license payload encoding")

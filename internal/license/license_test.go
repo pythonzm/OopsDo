@@ -38,13 +38,23 @@ func TestOfflineEd25519SignVerifyAndTamperRejection(t *testing.T) {
 		t.Fatalf("VerifyOffline failed: st=%+v err=%v", st, err)
 	}
 
-	// 2. Tampering with a single byte must fail verification
-	tampered := key[:len(key)-1] + "A"
-	if tampered == key {
-		tampered = key[:len(key)-1] + "B"
+	// 2. Tampering with trailing base64 padding bits OR signature body bytes must both be rejected
+	tamperedTail := key[:len(key)-1] + "A"
+	if tamperedTail == key {
+		tamperedTail = key[:len(key)-1] + "B"
 	}
-	if st2, err := v.VerifyOffline(tampered); err == nil || st2.Active {
-		t.Fatalf("expected tampered key rejected, got st=%+v err=%v", st2, err)
+	if st2, err := v.VerifyOffline(tamperedTail); err == nil || st2.Active {
+		t.Fatalf("expected tampered tail rejected, got st=%+v err=%v", st2, err)
+	}
+	dotIdx := strings.LastIndex(key, ".")
+	mid := dotIdx + 5
+	repl := byte('A')
+	if key[mid] == 'A' {
+		repl = 'B'
+	}
+	tamperedMid := key[:mid] + string(repl) + key[mid+1:]
+	if st2m, err := v.VerifyOffline(tamperedMid); err == nil || st2m.Active {
+		t.Fatalf("expected tampered signature body rejected, got st=%+v err=%v", st2m, err)
 	}
 
 	// 3. Expired key must fail
