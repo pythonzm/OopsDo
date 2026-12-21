@@ -3,7 +3,7 @@ package platform
 import "pintodo/internal/domain"
 
 type IPCAction struct {
-	Action  string `json:"action"` // "open" | "snooze" | "complete"
+	Action  string `json:"action"` // "open" | "snooze" | "complete" | "reload" | "agent_notify"
 	TaskID  string `json:"taskId,omitempty"`
 	Minutes int    `json:"minutes,omitempty"`
 }
@@ -51,6 +51,7 @@ type TrayCallbacks struct {
 type TrayController interface {
 	Start(iconICO []byte, cb TrayCallbacks) error
 	UpdateState(pinMode domain.PinMode, locked bool)
+	SetLocale(locale string)
 	Recreate()
 	Stop()
 }
@@ -78,6 +79,8 @@ type AutoStarter interface {
 
 type Notifier interface {
 	Init() error
+	SetLocale(locale string)
 	NotifyTask(task domain.Task, listName string) error
 	NotifyMissedSummary(tasks []domain.Task) error
+	NotifyFocusFinished(title, body string) error
 }

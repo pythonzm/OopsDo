@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, ChevronDown, ChevronRight, Trash2 } from "lucide-react";
+import { useT } from "../lib/i18n";
 import { useAppStore } from "../store/useAppStore";
 import type { Task } from "../types";
 
@@ -9,6 +10,7 @@ interface CompletedDrawerProps {
 }
 
 export function CompletedDrawer({ listId, tasks }: CompletedDrawerProps) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const setTaskCompleted = useAppStore((s) => s.setTaskCompleted);
   const deleteTask = useAppStore((s) => s.deleteTask);
@@ -29,7 +31,7 @@ export function CompletedDrawer({ listId, tasks }: CompletedDrawerProps) {
           ) : (
             <ChevronRight className="h-3.5 w-3.5" />
           )}
-          <span>已完成 ({tasks.length})</span>
+          <span>{t("completed.header", { count: tasks.length })}</span>
         </button>
 
         {open && (
@@ -38,7 +40,7 @@ export function CompletedDrawer({ listId, tasks }: CompletedDrawerProps) {
             onClick={() => void clearCompleted(listId)}
             className="rounded px-1.5 py-0.5 text-[11px] text-rose-400/85 hover:bg-rose-500/15 hover:text-rose-400"
           >
-            清空已完成
+            {t("completed.clear")}
           </button>
         )}
       </div>
@@ -56,7 +58,7 @@ export function CompletedDrawer({ listId, tasks }: CompletedDrawerProps) {
                 <button
                   type="button"
                   onClick={() => void setTaskCompleted(task.id, false)}
-                  title="点击恢复为未完成（子任务状态将完整保留）"
+                  title={t("completed.restoreTitle")}
                   className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-[var(--accent)]/60 bg-[var(--accent)]/25 text-[var(--accent)]"
                 >
                   <Check className="h-3 w-3" />
@@ -72,7 +74,7 @@ export function CompletedDrawer({ listId, tasks }: CompletedDrawerProps) {
                 <button
                   type="button"
                   onClick={() => void deleteTask(task.id)}
-                  title="彻底删除"
+                  title={t("completed.deleteForever")}
                   className="rounded p-0.5 text-[var(--text-muted)] opacity-0 hover:text-rose-400 group-hover:opacity-100"
                 >
                   <Trash2 className="h-3 w-3" />

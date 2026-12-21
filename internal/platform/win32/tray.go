@@ -33,6 +33,7 @@ type Tray struct {
 	hIcon    uintptr
 	pinMode  domain.PinMode
 	locked   bool
+	locale   string
 	cb       platform.TrayCallbacks
 	wndProc  uintptr
 	stopOnce sync.Once
@@ -47,6 +48,7 @@ var (
 func NewTray() *Tray {
 	return &Tray{
 		pinMode: domain.PinModeDesktop,
+		locale:  "zh",
 		doneCh:  make(chan struct{}),
 	}
 }
@@ -70,6 +72,19 @@ func (t *Tray) UpdateState(pinMode domain.PinMode, locked bool) {
 	t.pinMode = pinMode
 	t.locked = locked
 	t.mu.Unlock()
+}
+
+func (t *Tray) SetLocale(locale string) {
+	if locale != "en" {
+		locale = "zh"
+	}
+	t.mu.Lock()
+	t.locale = locale
+	hwnd := t.hwnd
+	t.mu.Unlock()
+	if hwnd != 0 {
+		t.updateTooltip()
+	}
 }
 
 func (t *Tray) Recreate() {
@@ -156,6 +171,7 @@ func (t *Tray) addNotifyIcon() {
 	t.mu.RLock()
 	hwnd := t.hwnd
 	hIcon := t.hIcon
+	isEn := t.locale == "en"
 	t.mu.RUnlock()
 	if hwnd == 0 {
 		return
@@ -168,10 +184,36 @@ func (t *Tray) addNotifyIcon() {
 	nid.UFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP
 	nid.UCallbackMessage = wmTrayIcon
 	nid.HIcon = hIcon
-	tip, _ := syscall.UTF16FromString("PinTodo — 桌面待办")
+	tipStr := "PinTodo — 桌面待办"
+	if isEn {
+		tipStr = "PinTodo — Desktop Todo"
+	}
+	tip, _ := syscall.UTF16FromString(tipStr)
 	copy(nid.SzTip[:], tip)
 
 	procShellNotifyIconW.Call(NIM_ADD, uintptr(unsafe.Pointer(&nid)))
+}
+
+func (t *Tray) updateTooltip() {
+	t.mu.RLock()
+	hwnd := t.hwnd
+	isEn := t.locale == "en"
+	t.mu.RUnlock()
+	if hwnd == 0 {
+		return
+	}
+	var nid NOTIFYICONDATAW
+	nid.CbSize = uint32(unsafe.Sizeof(nid))
+	nid.HWnd = hwnd
+	nid.UID = trayIconID
+	nid.UFlags = NIF_TIP | NIF_SHOWTIP
+	tipStr := "PinTodo — 桌面待办"
+	if isEn {
+		tipStr = "PinTodo — Desktop Todo"
+	}
+	tip, _ := syscall.UTF16FromString(tipStr)
+	copy(nid.SzTip[:], tip)
+	procShellNotifyIconW.Call(NIM_MODIFY, uintptr(unsafe.Pointer(&nid)))
 }
 
 func (t *Tray) removeNotifyIcon() {
@@ -193,6 +235,7 @@ func (t *Tray) showContextMenu() {
 	hwnd := t.hwnd
 	pinMode := t.pinMode
 	locked := t.locked
+	isEn := t.locale == "en"
 	cb := t.cb
 	t.mu.RUnlock()
 
@@ -210,24 +253,37 @@ func (t *Tray) showContextMenu() {
 		procAppendMenuW.Call(menu, flags, id, textPtr)
 	}
 
-	appendMenuItem(MF_STRING, trayMenuShow, "显示 / 聚焦 PinTodo")
+	lblShow := "显示 / 聚焦 PinTodo"
+	lblTopmost := "始终置顶"
+	lblLock := "锁定位置"
+	lblSettings := "设置..."
+	lblQuit := "退出 PinTodo"
+	if isEn {
+		lblShow = "Show / Focus PinTodo"
+		lblTopmost = "Always on Top"
+		lblLock = "Lock Position"
+		lblSettings = "Settings..."
+		lblQuit = "Quit PinTodo"
+	}
+
+	appendMenuItem(MF_STRING, trayMenuShow, lblShow)
 	appendMenuItem(MF_SEPARATOR, 0, "")
 
 	pinFlags := uintptr(MF_STRING)
 	if pinMode == domain.PinModeTopmost {
 		pinFlags |= MF_CHECKED
 	}
-	appendMenuItem(pinFlags, trayMenuTogglePin, "始终置顶")
+	appendMenuItem(pinFlags, trayMenuTogglePin, lblTopmost)
 
 	lockFlags := uintptr(MF_STRING)
 	if locked {
 		lockFlags |= MF_CHECKED
 	}
-	appendMenuItem(lockFlags, trayMenuToggleLck, "锁定位置")
+	appendMenuItem(lockFlags, trayMenuToggleLck, lblLock)
 
 	appendMenuItem(MF_SEPARATOR, 0, "")
-	appendMenuItem(MF_STRING, trayMenuSettings, "设置...")
-	appendMenuItem(MF_STRING, trayMenuQuit, "退出 PinTodo")
+	appendMenuItem(MF_STRING, trayMenuSettings, lblSettings)
+	appendMenuItem(MF_STRING, trayMenuQuit, lblQuit)
 
 	var pt POINT
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))

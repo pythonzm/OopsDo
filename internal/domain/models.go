@@ -3,9 +3,10 @@ package domain
 import "time"
 
 const (
-	WorkspaceSchemaVersion = 1
-	SettingsSchemaVersion  = 2
+	WorkspaceSchemaVersion = 2
+	SettingsSchemaVersion  = 4
 	DefaultListName        = "待办"
+	FreeMaxLists           = 2
 )
 
 type SortMode string
@@ -78,6 +79,61 @@ func (t ThemeMode) Valid() bool {
 	return t == ThemeSystem || t == ThemeDark || t == ThemeLight
 }
 
+type LanguageMode string
+
+const (
+	LanguageAuto LanguageMode = "auto"
+	LanguageZh   LanguageMode = "zh"
+	LanguageEn   LanguageMode = "en"
+)
+
+func (l LanguageMode) Valid() bool {
+	return l == LanguageAuto || l == LanguageZh || l == LanguageEn
+}
+
+type RecurrenceType string
+
+const (
+	RecurrenceNone     RecurrenceType = ""
+	RecurrenceDaily    RecurrenceType = "daily"
+	RecurrenceWeekdays RecurrenceType = "weekdays"
+	RecurrenceWeekly   RecurrenceType = "weekly"
+	RecurrenceMonthly  RecurrenceType = "monthly"
+	RecurrenceInterval RecurrenceType = "interval"
+)
+
+type RecurrenceRule struct {
+	Type         RecurrenceType `json:"type"`
+	IntervalDays int            `json:"intervalDays,omitempty"`
+}
+
+func (r RecurrenceRule) IsActive() bool {
+	return r.Type != RecurrenceNone
+}
+
+func (r RecurrenceRule) Valid() bool {
+	switch r.Type {
+	case RecurrenceNone, RecurrenceDaily, RecurrenceWeekdays, RecurrenceWeekly, RecurrenceMonthly:
+		return true
+	case RecurrenceInterval:
+		return r.IntervalDays > 0 && r.IntervalDays <= 3650
+	default:
+		return false
+	}
+}
+
+type AgentState string
+
+const (
+	AgentStateNone       AgentState = ""
+	AgentStateWorking    AgentState = "working"
+	AgentStateNeedsInput AgentState = "needs_input"
+)
+
+func (a AgentState) Valid() bool {
+	return a == AgentStateNone || a == AgentStateWorking || a == AgentStateNeedsInput
+}
+
 type CollapseStyle string
 
 const (
@@ -109,10 +165,12 @@ func (a AnchorCorner) Valid() bool {
 }
 
 type WorkspaceData struct {
-	SchemaVersion int        `json:"schemaVersion"`
-	ActiveListID  string     `json:"activeListId"`
-	Lists         []TaskList `json:"lists"`
-	Tasks         []Task     `json:"tasks"`
+	SchemaVersion  int                  `json:"schemaVersion"`
+	ActiveListID   string               `json:"activeListId"`
+	Lists          []TaskList           `json:"lists"`
+	Tasks          []Task               `json:"tasks"`
+	DeletedLists   map[string]time.Time `json:"deletedLists,omitempty"`
+	DeletedTasks   map[string]time.Time `json:"deletedTasks,omitempty"`
 }
 
 type TaskList struct {
@@ -131,20 +189,23 @@ type TaskLink struct {
 }
 
 type Task struct {
-	ID          string     `json:"id"`
-	ListID      string     `json:"listId"`
-	Title       string     `json:"title"`
-	Completed   bool       `json:"completed"`
-	CompletedAt *time.Time `json:"completedAt,omitempty"`
-	Priority    Priority   `json:"priority"`
-	Notes       string     `json:"notes"`
-	Subtasks    []Subtask  `json:"subtasks"`
-	Links       []TaskLink `json:"links,omitempty"`
-	DueAt       *time.Time `json:"dueAt,omitempty"`
-	Reminder    Reminder   `json:"reminder"`
-	Order       int        `json:"order"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	UpdatedAt   time.Time  `json:"updatedAt"`
+	ID          string          `json:"id"`
+	ListID      string          `json:"listId"`
+	Title       string          `json:"title"`
+	Completed   bool            `json:"completed"`
+	CompletedAt *time.Time      `json:"completedAt,omitempty"`
+	Priority    Priority        `json:"priority"`
+	Notes       string          `json:"notes"`
+	Subtasks    []Subtask       `json:"subtasks"`
+	Links       []TaskLink      `json:"links,omitempty"`
+	DueAt       *time.Time      `json:"dueAt,omitempty"`
+	Recurrence  *RecurrenceRule `json:"recurrence,omitempty"`
+	Reminder    Reminder        `json:"reminder"`
+	AgentState  AgentState      `json:"agentState,omitempty"`
+	AgentSource string          `json:"agentSource,omitempty"`
+	Order       int             `json:"order"`
+	CreatedAt   time.Time       `json:"createdAt"`
+	UpdatedAt   time.Time       `json:"updatedAt"`
 }
 
 type Subtask struct {
@@ -174,6 +235,14 @@ type HotkeyConfig struct {
 	TogglePin string `json:"togglePin"`
 }
 
+type WebDAVConfig struct {
+	Enabled         bool   `json:"enabled"`
+	Endpoint        string `json:"endpoint"`        // e.g. https://dav.jianguoyun.com/dav/PinTodo/data.json
+	Username        string `json:"username"`
+	Password        string `json:"password"`
+	IntervalMinutes int    `json:"intervalMinutes"` // 0 = manual only, >= 1 = background sync
+}
+
 type Settings struct {
 	SchemaVersion  int           `json:"schemaVersion"`
 	Bounds         WindowBounds  `json:"bounds"`
@@ -189,9 +258,12 @@ type Settings struct {
 	Opacity        float64       `json:"opacity"`
 	FocusOpaque    bool          `json:"focusOpaque"`
 	Theme          ThemeMode     `json:"theme"`
+	Language       LanguageMode  `json:"language"`
 	Hotkeys        HotkeyConfig  `json:"hotkeys"`
 	AutoStart      bool          `json:"autoStart"`
 	DataPath       string        `json:"dataPath"`
+	WebDAV         WebDAVConfig  `json:"webdav"`
+	LicenseKey     string        `json:"licenseKey,omitempty"`
 }
 
 func DefaultSettings() Settings {
@@ -216,12 +288,17 @@ func DefaultSettings() Settings {
 		Opacity:        0.78,
 		FocusOpaque:    true,
 		Theme:          ThemeSystem,
+		Language:       LanguageAuto,
 		Hotkeys: HotkeyConfig{
 			QuickAdd:  "Ctrl+Alt+N",
 			TogglePin: "Ctrl+Alt+P",
 		},
 		AutoStart: false,
 		DataPath:  "",
+		WebDAV: WebDAVConfig{
+			Enabled:         false,
+			IntervalMinutes: 5,
+		},
 	}
 }
 
@@ -239,6 +316,8 @@ func NormalizeSettings(s Settings) Settings {
 	def := DefaultSettings()
 	if s.SchemaVersion < 2 {
 		s.AutoEdgeHide = true
+	}
+	if s.SchemaVersion < SettingsSchemaVersion {
 		s.SchemaVersion = SettingsSchemaVersion
 	}
 	if s.Bounds.Width < 20 {
@@ -283,33 +362,49 @@ func NormalizeSettings(s Settings) Settings {
 	if !s.Theme.Valid() {
 		s.Theme = def.Theme
 	}
+	if !s.Language.Valid() {
+		s.Language = def.Language
+	}
 	if s.Hotkeys.QuickAdd == "" {
 		s.Hotkeys.QuickAdd = def.Hotkeys.QuickAdd
 	}
 	if s.Hotkeys.TogglePin == "" {
 		s.Hotkeys.TogglePin = def.Hotkeys.TogglePin
 	}
+	if s.WebDAV.IntervalMinutes < 0 {
+		s.WebDAV.IntervalMinutes = 0
+	} else if s.WebDAV.IntervalMinutes > 1440 {
+		s.WebDAV.IntervalMinutes = 1440
+	}
 	return s
 }
 
 type CreateTaskInput struct {
-	ListID          string     `json:"listId"`
-	Title           string     `json:"title"`
-	Priority        Priority   `json:"priority"`
-	Notes           string     `json:"notes"`
-	DueAt           *time.Time `json:"dueAt,omitempty"`
-	ReminderEnabled bool       `json:"reminderEnabled"`
-	LeadMinutes     int        `json:"leadMinutes"`
+	ListID          string          `json:"listId"`
+	Title           string          `json:"title"`
+	Priority        Priority        `json:"priority"`
+	Notes           string          `json:"notes"`
+	DueAt           *time.Time      `json:"dueAt,omitempty"`
+	Recurrence      *RecurrenceRule `json:"recurrence,omitempty"`
+	ReminderEnabled bool            `json:"reminderEnabled"`
+	LeadMinutes     int             `json:"leadMinutes"`
+	AgentState      AgentState      `json:"agentState,omitempty"`
+	AgentSource     string          `json:"agentSource,omitempty"`
 }
 
 type UpdateTaskInput struct {
-	Title           *string    `json:"title,omitempty"`
-	Priority        *Priority  `json:"priority,omitempty"`
-	Notes           *string    `json:"notes,omitempty"`
-	DueAtSet        bool       `json:"dueAtSet"`
-	DueAt           *time.Time `json:"dueAt,omitempty"`
-	ReminderEnabled *bool      `json:"reminderEnabled,omitempty"`
-	LeadMinutes     *int       `json:"leadMinutes,omitempty"`
+	Title           *string         `json:"title,omitempty"`
+	Priority        *Priority       `json:"priority,omitempty"`
+	Notes           *string         `json:"notes,omitempty"`
+	DueAtSet        bool            `json:"dueAtSet"`
+	DueAt           *time.Time      `json:"dueAt,omitempty"`
+	RecurrenceSet   bool            `json:"recurrenceSet"`
+	Recurrence      *RecurrenceRule `json:"recurrence,omitempty"`
+	ReminderEnabled *bool           `json:"reminderEnabled,omitempty"`
+	LeadMinutes     *int            `json:"leadMinutes,omitempty"`
+	AgentStateSet   bool            `json:"agentStateSet"`
+	AgentState      AgentState      `json:"agentState,omitempty"`
+	AgentSource     *string         `json:"agentSource,omitempty"`
 }
 
 type ListView struct {

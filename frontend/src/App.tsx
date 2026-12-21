@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, RotateCcw, X } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, RotateCcw, X } from "lucide-react";
+import { useT } from "./lib/i18n";
 import { onWailsEvent } from "./lib/wailsBridge";
 import { sortActiveTasks, sortCompletedTasks } from "./lib/sortTasks";
 import { useAppStore } from "./store/useAppStore";
-import type { Settings, Task, WorkspaceData } from "./types";
+import type { LicenseStatus, Settings, SyncState, Task, UpdateInfo, WorkspaceData } from "./types";
 import { HeaderBar } from "./components/HeaderBar";
 import { ListStrip } from "./components/ListStrip";
 import { QuickAddBar } from "./components/QuickAddBar";
@@ -12,6 +13,7 @@ import { SettingsSheet } from "./components/SettingsSheet";
 import { SearchBar } from "./components/SearchBar";
 import { OverdueBar } from "./components/OverdueBar";
 import { EdgeCapsule } from "./components/EdgeCapsule";
+import { FocusBar } from "./components/FocusBar";
 
 function matchesSearch(t: Task, q: string): boolean {
   if (t.title.toLowerCase().includes(q) || t.notes.toLowerCase().includes(q)) {
@@ -31,6 +33,7 @@ function matchesSearch(t: Task, q: string): boolean {
 }
 
 export function App() {
+  const { t } = useT();
   const init = useAppStore((s) => s.init);
   const workspace = useAppStore((s) => s.workspace);
   const settings = useAppStore((s) => s.settings);
@@ -44,12 +47,20 @@ export function App() {
   const searchAllLists = useAppStore((s) => s.searchAllLists);
   const expandedTaskId = useAppStore((s) => s.expandedTaskId);
   const edgeHidden = useAppStore((s) => s.edgeHidden);
+  const focus = useAppStore((s) => s.focus);
+  const updateInfo = useAppStore((s) => s.updateInfo);
+  const updateDismissed = useAppStore((s) => s.updateDismissed);
 
   const setWorkspace = useAppStore((s) => s.setWorkspace);
   const setSettings = useAppStore((s) => s.setSettings);
   const setEdgeHidden = useAppStore((s) => s.setEdgeHidden);
   const setEdgeHold = useAppStore((s) => s.setEdgeHold);
   const setSystemDark = useAppStore((s) => s.setSystemDark);
+  const setLicense = useAppStore((s) => s.setLicense);
+  const setSyncState = useAppStore((s) => s.setSyncState);
+  const setUpdateInfo = useAppStore((s) => s.setUpdateInfo);
+  const dismissUpdateBanner = useAppStore((s) => s.dismissUpdateBanner);
+  const openLink = useAppStore((s) => s.openLink);
   const setExpandedTaskId = useAppStore((s) => s.setExpandedTaskId);
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
   const setSearchOpen = useAppStore((s) => s.setSearchOpen);
@@ -57,10 +68,12 @@ export function App() {
   const dismissWarning = useAppStore((s) => s.dismissWarning);
   const undo = useAppStore((s) => s.undo);
   const handleFilesDropped = useAppStore((s) => s.handleFilesDropped);
+  const completeFocusTick = useAppStore((s) => s.completeFocusTick);
 
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [typingInField, setTypingInField] = useState(false);
+  const [focusNowMs, setFocusNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     void init();
@@ -82,6 +95,9 @@ export function App() {
           setExpandedTaskId(taskId);
         }
       }),
+      onWailsEvent<LicenseStatus>("license:updated", (lic) => setLicense(lic)),
+      onWailsEvent<SyncState>("sync:status-updated", (ss) => setSyncState(ss)),
+      onWailsEvent<UpdateInfo>("app:update-available", (info) => setUpdateInfo(info)),
     ];
     return () => {
       unsubs.forEach((fn) => fn());
@@ -91,12 +107,26 @@ export function App() {
     init,
     setEdgeHidden,
     setExpandedTaskId,
+    setLicense,
     setSettings,
     setSettingsOpen,
+    setSyncState,
     setSystemDark,
+    setUpdateInfo,
     setWorkspace,
     triggerQuickAddFocus,
   ]);
+
+  // Focus timer ticker (keeps both FocusBar and EdgeCapsule in sync without drift).
+  useEffect(() => {
+    if (!focus.active || !focus.running) return;
+    setFocusNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setFocusNowMs(Date.now());
+      completeFocusTick();
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [focus.active, focus.running, focus.endAtMs, completeFocusTick]);
 
   // Track focus, editable field typing (for edge auto-hide hold), and keyboard shortcuts.
   useEffect(() => {
@@ -201,36 +231,63 @@ export function App() {
   const trimmedQuery = searchQuery.trim().toLowerCase();
   const isFiltered = searchOpen && trimmedQuery.length > 0;
 
-  const { activeTasks, completedTasks, overdueCount } = useMemo(() => {
-    if (!activeList) return { activeTasks: [], completedTasks: [], overdueCount: 0 };
+  const { activeTasks, completedTasks, overdueCount, needsInputCount, workingCount } =
+    useMemo(() => {
+      if (!activeList) {
+        return {
+          activeTasks: [],
+          completedTasks: [],
+          overdueCount: 0,
+          needsInputCount: 0,
+          workingCount: 0,
+        };
+      }
 
-    const scoped =
-      isFiltered && searchAllLists
-        ? workspace.tasks
-        : workspace.tasks.filter((t) => t.listId === activeList.id);
+      const scoped =
+        isFiltered && searchAllLists
+          ? workspace.tasks
+          : workspace.tasks.filter((t) => t.listId === activeList.id);
 
-    const nowMs = Date.now();
-    const overdue = workspace.tasks.filter(
-      (t) =>
-        t.listId === activeList.id &&
-        !t.completed &&
-        t.dueAt &&
-        new Date(t.dueAt).getTime() < nowMs,
-    ).length;
+      const nowMs = Date.now();
+      let overdue = 0;
+      let needsInput = 0;
+      let working = 0;
+      for (const task of workspace.tasks) {
+        if (task.completed) continue;
+        if (task.agentState === "needs_input") needsInput++;
+        if (task.agentState === "working") working++;
+        if (task.listId === activeList.id && task.dueAt && new Date(task.dueAt).getTime() < nowMs) {
+          overdue++;
+        }
+      }
 
-    const filtered = isFiltered ? scoped.filter((t) => matchesSearch(t, trimmedQuery)) : scoped;
+      const filtered = isFiltered ? scoped.filter((t) => matchesSearch(t, trimmedQuery)) : scoped;
 
-    const active = sortActiveTasks(
-      filtered.filter((t) => !t.completed),
-      activeList.sortMode,
-    );
-    const completed = sortCompletedTasks(filtered.filter((t) => t.completed));
-    return { activeTasks: active, completedTasks: completed, overdueCount: overdue };
-  }, [activeList, isFiltered, searchAllLists, trimmedQuery, workspace.tasks]);
+      const active = sortActiveTasks(
+        filtered.filter((t) => !t.completed),
+        activeList.sortMode,
+      );
+      const completed = sortCompletedTasks(filtered.filter((t) => t.completed));
+      return {
+        activeTasks: active,
+        completedTasks: completed,
+        overdueCount: overdue,
+        needsInputCount: needsInput,
+        workingCount: working,
+      };
+    }, [activeList, isFiltered, searchAllLists, trimmedQuery, workspace.tasks]);
 
   // Render compact Edge Capsule whenever Win32 edge-hide has retracted the window.
   if (edgeHidden) {
-    return <EdgeCapsule activeCount={activeTasks.length} overdueCount={overdueCount} />;
+    return (
+      <EdgeCapsule
+        activeCount={activeTasks.length}
+        overdueCount={overdueCount}
+        needsInputCount={needsInputCount}
+        workingCount={workingCount}
+        nowMs={focusNowMs}
+      />
+    );
   }
 
   const showBody = !settings.collapsed || settings.collapseStyle === "capsule";
@@ -242,12 +299,44 @@ export function App() {
       className="widget-shell relative flex h-screen w-screen flex-col overflow-hidden rounded-xl"
     >
       <HeaderBar
-        activeListName={activeList?.name ?? "待办"}
+        activeListName={activeList?.name ?? t("common.defaultList")}
         activeCount={activeTasks.length}
       />
 
       {showBody && (
         <>
+          {updateInfo?.hasUpdate && !updateDismissed && (
+            <div className="mx-2.5 mt-1 flex items-center justify-between gap-2 rounded-lg border border-sky-400/35 bg-sky-500/15 px-2.5 py-1.5 text-[11px] text-sky-200">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <ArrowDownToLine className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                <span className="truncate font-medium">
+                  {t("update.availableBanner", { ver: updateInfo.latestVersion })}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                {(updateInfo.downloadUrl || updateInfo.releaseUrl) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void openLink(updateInfo.downloadUrl || updateInfo.releaseUrl || "")
+                    }
+                    className="rounded bg-sky-500/30 px-1.5 py-0.5 text-[10px] font-medium text-sky-100 hover:bg-sky-500/45"
+                  >
+                    {t("update.download")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={dismissUpdateBanner}
+                  className="rounded p-0.5 hover:bg-white/10"
+                  title={t("common.close")}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {warning && (
             <div className="mx-2.5 mt-1 flex items-start gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/15 px-2.5 py-1.5 text-[11px] leading-snug text-amber-200">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
@@ -256,12 +345,14 @@ export function App() {
                 type="button"
                 onClick={() => void dismissWarning()}
                 className="rounded p-0.5 hover:bg-white/10"
-                title="关闭提示"
+                title={t("banner.dismissWarning")}
               >
                 <X className="h-3 w-3" />
               </button>
             </div>
           )}
+
+          <FocusBar nowMs={focusNowMs} />
 
           {activeList && <ListStrip activeList={activeList} />}
 
@@ -294,7 +385,7 @@ export function App() {
                     className="inline-flex items-center gap-1 rounded bg-sky-500/25 px-1.5 py-0.5 text-[11px] font-medium text-sky-300 hover:bg-sky-500/40"
                   >
                     <RotateCcw className="h-3 w-3" />
-                    <span>撤销</span>
+                    <span>{t("common.undo")}</span>
                   </button>
                 )}
               </div>

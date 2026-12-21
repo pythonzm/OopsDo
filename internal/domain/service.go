@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"net/url"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -192,9 +193,44 @@ func NormalizeWorkspace(data WorkspaceData, now time.Time) WorkspaceData {
 			ra := t.DueAt.Add(-time.Duration(t.Reminder.LeadMinutes) * time.Minute)
 			t.Reminder.RemindAt = &ra
 		}
+		if t.Recurrence != nil && (!t.Recurrence.Valid() || !t.Recurrence.IsActive()) {
+			t.Recurrence = nil
+		}
+		if !t.AgentState.Valid() {
+			t.AgentState = AgentStateNone
+		}
+		t.AgentSource = strings.TrimSpace(t.AgentSource)
 		tasks = append(tasks, t)
 	}
 	data.Tasks = tasks
+	if len(data.DeletedLists) > 0 {
+		pruned := make(map[string]time.Time, len(data.DeletedLists))
+		cutoff := now.AddDate(0, 0, -90)
+		for id, ts := range data.DeletedLists {
+			if !seenLists[id] && ts.After(cutoff) {
+				pruned[id] = ts
+			}
+		}
+		if len(pruned) > 0 {
+			data.DeletedLists = pruned
+		} else {
+			data.DeletedLists = nil
+		}
+	}
+	if len(data.DeletedTasks) > 0 {
+		pruned := make(map[string]time.Time, len(data.DeletedTasks))
+		cutoff := now.AddDate(0, 0, -90)
+		for id, ts := range data.DeletedTasks {
+			if !seenTasks[id] && ts.After(cutoff) {
+				pruned[id] = ts
+			}
+		}
+		if len(pruned) > 0 {
+			data.DeletedTasks = pruned
+		} else {
+			data.DeletedTasks = nil
+		}
+	}
 	return data
 }
 
@@ -261,7 +297,12 @@ func (s *Service) DeleteList(listID string) error {
 	if idx < 0 {
 		return ErrListNotFound
 	}
-	s.pushUndoLocked("删除列表「" + s.data.Lists[idx].Name + "」")
+	s.pushUndoLocked("list_deleted:" + s.data.Lists[idx].Name)
+	now := s.now()
+	if s.data.DeletedLists == nil {
+		s.data.DeletedLists = make(map[string]time.Time)
+	}
+	s.data.DeletedLists[listID] = now
 
 	s.data.Lists = append(s.data.Lists[:idx], s.data.Lists[idx+1:]...)
 	for i := range s.data.Lists {
@@ -272,6 +313,11 @@ func (s *Service) DeleteList(listID string) error {
 	for _, t := range s.data.Tasks {
 		if t.ListID != listID {
 			remaining = append(remaining, t)
+		} else {
+			if s.data.DeletedTasks == nil {
+				s.data.DeletedTasks = make(map[string]time.Time)
+			}
+			s.data.DeletedTasks[t.ID] = now
 		}
 	}
 	s.data.Tasks = remaining
@@ -321,6 +367,12 @@ func (s *Service) CreateTask(in CreateTaskInput) (Task, error) {
 	if !priority.Valid() {
 		return Task{}, ErrInvalidPriority
 	}
+	if in.Recurrence != nil && !in.Recurrence.Valid() {
+		return Task{}, ErrInvalidRecurrence
+	}
+	if !in.AgentState.Valid() {
+		return Task{}, ErrInvalidAgentState
+	}
 	if in.LeadMinutes < 0 {
 		in.LeadMinutes = 0
 	}
@@ -349,6 +401,11 @@ func (s *Service) CreateTask(in CreateTaskInput) (Task, error) {
 		d := *in.DueAt
 		dueCopy = &d
 	}
+	var recCopy *RecurrenceRule
+	if in.Recurrence != nil && in.Recurrence.IsActive() {
+		r := *in.Recurrence
+		recCopy = &r
+	}
 	rem := Reminder{
 		Enabled:     in.ReminderEnabled && dueCopy != nil,
 		LeadMinutes: in.LeadMinutes,
@@ -359,18 +416,21 @@ func (s *Service) CreateTask(in CreateTaskInput) (Task, error) {
 	}
 
 	task := Task{
-		ID:        uuid.NewString(),
-		ListID:    listID,
-		Title:     title,
-		Completed: false,
-		Priority:  priority,
-		Notes:     in.Notes,
-		Subtasks:  []Subtask{},
-		DueAt:     dueCopy,
-		Reminder:  rem,
-		Order:     0,
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:          uuid.NewString(),
+		ListID:      listID,
+		Title:       title,
+		Completed:   false,
+		Priority:    priority,
+		Notes:       in.Notes,
+		Subtasks:    []Subtask{},
+		DueAt:       dueCopy,
+		Recurrence:  recCopy,
+		Reminder:    rem,
+		AgentState:  in.AgentState,
+		AgentSource: strings.TrimSpace(in.AgentSource),
+		Order:       0,
+		CreatedAt:   now,
+		UpdatedAt:   now,
 	}
 	s.data.Tasks = append(s.data.Tasks, task)
 	return cloneTask(task), nil
@@ -389,6 +449,12 @@ func (s *Service) BatchCreateTasks(inputs []CreateTaskInput) ([]Task, error) {
 		}
 		if !in.Priority.Valid() {
 			return nil, ErrInvalidPriority
+		}
+		if in.Recurrence != nil && !in.Recurrence.Valid() {
+			return nil, ErrInvalidRecurrence
+		}
+		if !in.AgentState.Valid() {
+			return nil, ErrInvalidAgentState
 		}
 		if in.LeadMinutes < 0 {
 			in.LeadMinutes = 0
@@ -410,7 +476,7 @@ func (s *Service) BatchCreateTasks(inputs []CreateTaskInput) ([]Task, error) {
 		return nil, ErrListNotFound
 	}
 
-	s.pushUndoLocked("批量添加待办")
+	s.pushUndoLocked("batch_created")
 
 	shift := len(valid)
 	for i := range s.data.Tasks {
@@ -427,6 +493,11 @@ func (s *Service) BatchCreateTasks(inputs []CreateTaskInput) ([]Task, error) {
 			d := *in.DueAt
 			dueCopy = &d
 		}
+		var recCopy *RecurrenceRule
+		if in.Recurrence != nil && in.Recurrence.IsActive() {
+			r := *in.Recurrence
+			recCopy = &r
+		}
 		rem := Reminder{
 			Enabled:     in.ReminderEnabled && dueCopy != nil,
 			LeadMinutes: in.LeadMinutes,
@@ -436,18 +507,21 @@ func (s *Service) BatchCreateTasks(inputs []CreateTaskInput) ([]Task, error) {
 			rem.RemindAt = &ra
 		}
 		task := Task{
-			ID:        uuid.NewString(),
-			ListID:    listID,
-			Title:     in.Title,
-			Completed: false,
-			Priority:  in.Priority,
-			Notes:     in.Notes,
-			Subtasks:  []Subtask{},
-			DueAt:     dueCopy,
-			Reminder:  rem,
-			Order:     idx,
-			CreatedAt: now,
-			UpdatedAt: now,
+			ID:          uuid.NewString(),
+			ListID:      listID,
+			Title:       in.Title,
+			Completed:   false,
+			Priority:    in.Priority,
+			Notes:       in.Notes,
+			Subtasks:    []Subtask{},
+			DueAt:       dueCopy,
+			Recurrence:  recCopy,
+			Reminder:    rem,
+			AgentState:  in.AgentState,
+			AgentSource: strings.TrimSpace(in.AgentSource),
+			Order:       idx,
+			CreatedAt:   now,
+			UpdatedAt:   now,
 		}
 		s.data.Tasks = append(s.data.Tasks, task)
 		created = append(created, cloneTask(task))
@@ -480,6 +554,26 @@ func (s *Service) UpdateTask(taskID string, in UpdateTaskInput) (Task, error) {
 	}
 	if in.Notes != nil {
 		t.Notes = *in.Notes
+	}
+	if in.RecurrenceSet {
+		if in.Recurrence == nil || !in.Recurrence.IsActive() {
+			t.Recurrence = nil
+		} else {
+			if !in.Recurrence.Valid() {
+				return Task{}, ErrInvalidRecurrence
+			}
+			r := *in.Recurrence
+			t.Recurrence = &r
+		}
+	}
+	if in.AgentStateSet {
+		if !in.AgentState.Valid() {
+			return Task{}, ErrInvalidAgentState
+		}
+		t.AgentState = in.AgentState
+	}
+	if in.AgentSource != nil {
+		t.AgentSource = strings.TrimSpace(*in.AgentSource)
 	}
 
 	scheduleChanged := false
@@ -533,11 +627,12 @@ func (s *Service) SetTaskCompleted(taskID string, completed bool) (Task, error) 
 		return Task{}, ErrTaskNotFound
 	}
 	t := &s.data.Tasks[idx]
-	if t.Completed != completed {
+	wasCompleted := t.Completed
+	if wasCompleted != completed {
 		if completed {
-			s.pushUndoLocked("完成任务")
+			s.pushUndoLocked("task_completed")
 		} else {
-			s.pushUndoLocked("恢复任务")
+			s.pushUndoLocked("task_restored")
 		}
 	}
 	now := s.now()
@@ -545,12 +640,137 @@ func (s *Service) SetTaskCompleted(taskID string, completed bool) (Task, error) 
 	if completed {
 		c := now
 		t.CompletedAt = &c
+		// Clear live agent status when completed.
+		t.AgentState = AgentStateNone
 	} else {
 		t.CompletedAt = nil
 	}
 	// Subtasks keep their individual checked states intact for lossless undo.
 	t.UpdatedAt = now
-	return cloneTask(*t), nil
+	result := cloneTask(*t)
+
+	// Spawn next occurrence atomically within the same undo entry when completing a recurring task.
+	if completed && !wasCompleted && t.Recurrence != nil && t.Recurrence.IsActive() && t.Recurrence.Valid() {
+		base := now
+		if t.DueAt != nil {
+			base = *t.DueAt
+		}
+		nextDue := NextOccurrence(base, *t.Recurrence, now)
+		recCopy := *t.Recurrence
+		nextSubtasks := make([]Subtask, len(t.Subtasks))
+		for i, sub := range t.Subtasks {
+			nextSubtasks[i] = Subtask{
+				ID:        uuid.NewString(),
+				Title:     sub.Title,
+				Completed: false,
+				Order:     i,
+			}
+		}
+		var nextLinks []TaskLink
+		if len(t.Links) > 0 {
+			nextLinks = make([]TaskLink, len(t.Links))
+			for i, lnk := range t.Links {
+				nextLinks[i] = TaskLink{
+					ID:     uuid.NewString(),
+					Label:  lnk.Label,
+					Target: lnk.Target,
+				}
+			}
+		}
+		rem := Reminder{
+			Enabled:     t.Reminder.Enabled,
+			LeadMinutes: t.Reminder.LeadMinutes,
+		}
+		if rem.Enabled {
+			ra := nextDue.Add(-time.Duration(rem.LeadMinutes) * time.Minute)
+			rem.RemindAt = &ra
+		}
+
+		// Shift existing active tasks in this list down by 1 so the new occurrence sits at top.
+		listID := t.ListID
+		for i := range s.data.Tasks {
+			if s.data.Tasks[i].ListID == listID && !s.data.Tasks[i].Completed {
+				s.data.Tasks[i].Order++
+			}
+		}
+		nextTask := Task{
+			ID:          uuid.NewString(),
+			ListID:      listID,
+			Title:       t.Title,
+			Completed:   false,
+			Priority:    t.Priority,
+			Notes:       t.Notes,
+			Subtasks:    nextSubtasks,
+			Links:       nextLinks,
+			DueAt:       &nextDue,
+			Recurrence:  &recCopy,
+			Reminder:    rem,
+			AgentSource: t.AgentSource,
+			Order:       0,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		}
+		s.data.Tasks = append(s.data.Tasks, nextTask)
+	}
+
+	return result, nil
+}
+
+// NextOccurrence computes the next due timestamp strictly after both base and now,
+// preserving local time-of-day, clamping end-of-month dates (e.g. Jan 31 -> Feb 28/29),
+// and skipping Saturday/Sunday for weekdays recurrence.
+func NextOccurrence(base time.Time, rule RecurrenceRule, now time.Time) time.Time {
+	loc := now.Location()
+	cur := base.In(loc)
+	hour, min, sec := cur.Hour(), cur.Minute(), cur.Second()
+	origDay := cur.Day()
+
+	stepOnce := func(t time.Time, monthStep int) time.Time {
+		switch rule.Type {
+		case RecurrenceDaily:
+			return time.Date(t.Year(), t.Month(), t.Day()+1, hour, min, sec, 0, loc)
+		case RecurrenceWeekdays:
+			next := time.Date(t.Year(), t.Month(), t.Day()+1, hour, min, sec, 0, loc)
+			for next.Weekday() == time.Saturday || next.Weekday() == time.Sunday {
+				next = time.Date(next.Year(), next.Month(), next.Day()+1, hour, min, sec, 0, loc)
+			}
+			return next
+		case RecurrenceWeekly:
+			return time.Date(t.Year(), t.Month(), t.Day()+7, hour, min, sec, 0, loc)
+		case RecurrenceMonthly:
+			return addMonthsClamped(cur, monthStep, origDay, hour, min, sec, loc)
+		case RecurrenceInterval:
+			days := rule.IntervalDays
+			if days <= 0 {
+				days = 1
+			}
+			return time.Date(t.Year(), t.Month(), t.Day()+days, hour, min, sec, 0, loc)
+		default:
+			return time.Date(t.Year(), t.Month(), t.Day()+1, hour, min, sec, 0, loc)
+		}
+	}
+
+	monthStep := 1
+	cand := stepOnce(cur, monthStep)
+	for !cand.After(now) && monthStep < 1200 {
+		monthStep++
+		cand = stepOnce(cand, monthStep)
+	}
+	return cand.UTC()
+}
+
+func addMonthsClamped(origin time.Time, months, origDay, hour, min, sec int, loc *time.Location) time.Time {
+	firstOfTarget := time.Date(origin.Year(), origin.Month()+time.Month(months), 1, 0, 0, 0, 0, loc)
+	lastDay := daysInMonth(firstOfTarget.Year(), firstOfTarget.Month())
+	day := origDay
+	if day > lastDay {
+		day = lastDay
+	}
+	return time.Date(firstOfTarget.Year(), firstOfTarget.Month(), day, hour, min, sec, 0, loc)
+}
+
+func daysInMonth(year int, month time.Month) int {
+	return time.Date(year, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
 }
 
 func (s *Service) DeleteTask(taskID string) error {
@@ -561,7 +781,11 @@ func (s *Service) DeleteTask(taskID string) error {
 	if idx < 0 {
 		return ErrTaskNotFound
 	}
-	s.pushUndoLocked("删除任务")
+	s.pushUndoLocked("task_deleted")
+	if s.data.DeletedTasks == nil {
+		s.data.DeletedTasks = make(map[string]time.Time)
+	}
+	s.data.DeletedTasks[taskID] = s.now()
 	s.data.Tasks = append(s.data.Tasks[:idx], s.data.Tasks[idx+1:]...)
 	return nil
 }
@@ -582,11 +806,16 @@ func (s *Service) ClearCompleted(listID string) (int, error) {
 	if removed == 0 {
 		return 0, nil
 	}
-	s.pushUndoLocked("清空已完成")
+	s.pushUndoLocked("completed_cleared")
+	now := s.now()
+	if s.data.DeletedTasks == nil {
+		s.data.DeletedTasks = make(map[string]time.Time)
+	}
 
 	kept := make([]Task, 0, len(s.data.Tasks)-removed)
 	for _, t := range s.data.Tasks {
 		if t.ListID == listID && t.Completed {
+			s.data.DeletedTasks[t.ID] = now
 			continue
 		}
 		kept = append(kept, t)
@@ -624,9 +853,9 @@ func (s *Service) RescheduleOverdue(listID, targetDay string) (int, error) {
 	}
 
 	if targetDay == "tomorrow" {
-		s.pushUndoLocked("顺延过期任务到明天")
+		s.pushUndoLocked("reschedule_tomorrow")
 	} else {
-		s.pushUndoLocked("顺延过期任务到今天")
+		s.pushUndoLocked("reschedule_today")
 	}
 
 	dayOffset := 0
@@ -711,7 +940,7 @@ func (s *Service) DeleteTaskLink(taskID, linkID string) (Task, error) {
 	if !found {
 		return Task{}, ErrLinkNotFound
 	}
-	s.pushUndoLocked("移除关联链接")
+	s.pushUndoLocked("link_deleted")
 	t.Links = next
 	t.UpdatedAt = s.now()
 	return cloneTask(*t), nil
@@ -726,6 +955,25 @@ func deriveLinkLabel(target string) string {
 			return trimmed[:33] + "..."
 		}
 		return trimmed
+	}
+	// Handle developer deep-link URIs like vscode://file/C:/repo/main.go:42 or obsidian://open?vault=Notes&file=Spec
+	if idx := strings.Index(target, "://"); idx > 0 {
+		scheme := strings.ToLower(target[:idx])
+		if u, err := url.Parse(target); err == nil {
+			if qFile := u.Query().Get("file"); qFile != "" {
+				return scheme + ": " + filepath.Base(strings.ReplaceAll(qFile, `\`, `/`))
+			}
+			cleanPath := strings.TrimRight(strings.ReplaceAll(u.Path, `\`, `/`), "/")
+			if cleanPath != "" && cleanPath != "/" {
+				base := filepath.Base(cleanPath)
+				if base != "" && base != "." && base != "/" {
+					return scheme + ": " + base
+				}
+			}
+			if u.Host != "" {
+				return scheme + "://" + u.Host
+			}
+		}
 	}
 	// Support both Windows and POSIX path separators cleanly.
 	norm := strings.ReplaceAll(target, `\`, `/`)
@@ -1092,6 +1340,18 @@ func cloneWorkspace(src WorkspaceData) WorkspaceData {
 	for i := range src.Tasks {
 		out.Tasks[i] = cloneTask(src.Tasks[i])
 	}
+	if len(src.DeletedLists) > 0 {
+		out.DeletedLists = make(map[string]time.Time, len(src.DeletedLists))
+		for k, v := range src.DeletedLists {
+			out.DeletedLists[k] = v
+		}
+	}
+	if len(src.DeletedTasks) > 0 {
+		out.DeletedTasks = make(map[string]time.Time, len(src.DeletedTasks))
+		for k, v := range src.DeletedTasks {
+			out.DeletedTasks[k] = v
+		}
+	}
 	return out
 }
 
@@ -1104,6 +1364,10 @@ func cloneTask(src Task) Task {
 	if src.DueAt != nil {
 		v := *src.DueAt
 		out.DueAt = &v
+	}
+	if src.Recurrence != nil {
+		r := *src.Recurrence
+		out.Recurrence = &r
 	}
 	if src.Reminder.RemindAt != nil {
 		v := *src.Reminder.RemindAt

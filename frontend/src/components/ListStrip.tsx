@@ -1,22 +1,23 @@
 import { useState } from "react";
-import { ArrowUpDown, Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowUpDown, Check, Crown, Pencil, Plus, Trash2, X } from "lucide-react";
+import { useT } from "../lib/i18n";
 import { useAppStore } from "../store/useAppStore";
 import type { SortMode, TaskList } from "../types";
+
+const FREE_MAX_LISTS = 2;
 
 interface ListStripProps {
   activeList: TaskList;
 }
 
-const SORT_LABELS: Record<SortMode, string> = {
-  manual: "手动",
-  priority: "优先级",
-  dueTime: "截止时间",
-};
-
 const SORT_ORDER: SortMode[] = ["manual", "priority", "dueTime"];
 
 export function ListStrip({ activeList }: ListStripProps) {
+  const { t } = useT();
   const lists = useAppStore((s) => s.workspace.lists);
+  const license = useAppStore((s) => s.license);
+  const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
+  const showBanner = useAppStore((s) => s.showBanner);
   const setActiveList = useAppStore((s) => s.setActiveList);
   const createList = useAppStore((s) => s.createList);
   const renameList = useAppStore((s) => s.renameList);
@@ -27,6 +28,12 @@ export function ListStrip({ activeList }: ListStripProps) {
   const [newName, setNewName] = useState("");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState("");
+
+  const sortLabels: Record<SortMode, string> = {
+    manual: t("sort.manual"),
+    priority: t("sort.priority"),
+    dueTime: t("sort.dueTime"),
+  };
 
   const handleAdd = async () => {
     const trimmed = newName.trim();
@@ -111,7 +118,7 @@ export function ListStrip({ activeList }: ListStripProps) {
                       setRenamingId(list.id);
                       setRenameVal(list.name);
                     }}
-                    title="重命名列表"
+                    title={t("list.rename")}
                     className="rounded p-0.5 hover:bg-black/15"
                   >
                     <Pencil className="h-2.5 w-2.5" />
@@ -120,7 +127,7 @@ export function ListStrip({ activeList }: ListStripProps) {
                     <button
                       type="button"
                       onClick={() => void deleteList(list.id)}
-                      title="删除此列表"
+                      title={t("list.delete")}
                       className="rounded p-0.5 hover:bg-red-500/20 hover:text-red-400"
                     >
                       <Trash2 className="h-2.5 w-2.5" />
@@ -138,7 +145,7 @@ export function ListStrip({ activeList }: ListStripProps) {
               autoFocus
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="列表名"
+              placeholder={t("list.placeholder")}
               onKeyDown={(e) => {
                 if (e.key === "Enter") void handleAdd();
                 if (e.key === "Escape") {
@@ -164,11 +171,26 @@ export function ListStrip({ activeList }: ListStripProps) {
         ) : (
           <button
             type="button"
-            onClick={() => setAdding(true)}
-            title="新建列表"
+            onClick={() => {
+              if (!license.active && lists.length >= FREE_MAX_LISTS) {
+                showBanner(t("pro.listLimitHint"));
+                setSettingsOpen(true);
+                return;
+              }
+              setAdding(true);
+            }}
+            title={
+              !license.active && lists.length >= FREE_MAX_LISTS
+                ? t("pro.listLimitHint")
+                : t("list.new")
+            }
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--panel-hover)] hover:text-[var(--text-primary)]"
           >
-            <Plus className="h-3.5 w-3.5" />
+            {!license.active && lists.length >= FREE_MAX_LISTS ? (
+              <Crown className="h-3.5 w-3.5 text-amber-400" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
           </button>
         )}
       </div>
@@ -176,11 +198,11 @@ export function ListStrip({ activeList }: ListStripProps) {
       <button
         type="button"
         onClick={cycleSort}
-        title={`排序方式：${SORT_LABELS[activeList.sortMode]}（点击切换：手动拖拽 / 优先级 / 截止时间）`}
+        title={t("sort.title", { mode: sortLabels[activeList.sortMode] })}
         className="flex shrink-0 items-center gap-1 rounded-md bg-[var(--panel-elevated)] px-2 py-1 text-[11px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--panel-hover)] hover:text-[var(--text-primary)]"
       >
         <ArrowUpDown className="h-3 w-3" />
-        <span>{SORT_LABELS[activeList.sortMode]}</span>
+        <span>{sortLabels[activeList.sortMode]}</span>
       </button>
     </div>
   );

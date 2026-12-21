@@ -29,6 +29,13 @@ for (const [input, wantTitle, wantLabel] of cases) {
   console.log("OK:", input, "=>", r.displayLabel, "|", r.cleanTitle);
 }
 
+const enRes = mod.parseNaturalDate("tomorrow 5pm send report", base, "en");
+if (!enRes || enRes.cleanTitle !== "send report" || enRes.displayLabel !== "Tomorrow 17:00") {
+  console.error("FAIL en locale:", enRes);
+  process.exit(1);
+}
+console.log("OK (en):", enRes.displayLabel, "|", enRes.cleanTitle);
+
 const lines = mod.parseMultiLinePaste("- [ ] 第一条\n2. 第二条\n• 第三条\n");
 if (lines.length !== 3 || lines[0] !== "第一条" || lines[1] !== "第二条" || lines[2] !== "第三条") {
   console.error("FAIL multi-line:", lines);

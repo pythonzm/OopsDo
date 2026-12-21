@@ -4,10 +4,11 @@ package win32
 
 import (
 	"fmt"
-	"net/url"
 	"os"
 	"strings"
 	"unsafe"
+
+	"pintodo/internal/platform"
 )
 
 type ShellOpener struct{}
@@ -16,21 +17,16 @@ func NewShellOpener() *ShellOpener {
 	return &ShellOpener{}
 }
 
-// OpenLink safely opens an http(s) URL or an existing local file/directory via ShellExecuteW.
+// OpenLink safely opens an allowed URI (http/https or developer deep-link schemes
+// like vscode://, cursor://, windsurf://, jetbrains://, obsidian://, notion://)
+// or an existing local file/directory via ShellExecuteW.
 func (s *ShellOpener) OpenLink(target string) error {
 	trimmed := strings.TrimSpace(target)
-	if trimmed == "" {
-		return fmt.Errorf("链接目标为空")
+	kind, err := platform.ValidateLinkTarget(trimmed)
+	if err != nil {
+		return err
 	}
-
-	lower := strings.ToLower(trimmed)
-	isWeb := strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
-	if isWeb {
-		u, err := url.Parse(trimmed)
-		if err != nil || u.Host == "" {
-			return fmt.Errorf("无效的网址格式: %s", trimmed)
-		}
-	} else {
+	if kind == platform.LinkTargetLocal {
 		if _, err := os.Stat(trimmed); err != nil {
 			return fmt.Errorf("找不到本地文件或目录: %s", trimmed)
 		}

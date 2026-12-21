@@ -145,6 +145,10 @@ func readWorkspaceFile(path string) (domain.WorkspaceData, error) {
 	return data, nil
 }
 
+func WriteJSONAtomic(targetPath string, v any, keepBackup bool) error {
+	return writeJSONAtomic(targetPath, v, keepBackup)
+}
+
 func writeJSONAtomic(targetPath string, v any, keepBackup bool) error {
 	dir := filepath.Dir(targetPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {

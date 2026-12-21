@@ -15,6 +15,8 @@ func startIPCListener(_ *app.App) {}
 
 func notifyPrimaryReload() {}
 
+func notifyPrimaryAgentTask(string) {}
+
 func buildPlatformDeps(iconICO []byte) app.Deps {
 	return app.Deps{
 		Window:      &platform.NoopWindow{},

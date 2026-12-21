@@ -20,10 +20,11 @@ const (
 )
 
 type Server struct {
-	dataPath string
-	store    *storage.Store
-	nowFn    func() time.Time
-	onMutate func()
+	dataPath      string
+	store         *storage.Store
+	nowFn         func() time.Time
+	onMutate      func()
+	onAgentNotify func(taskID string)
 }
 
 func NewServer(dataPath string, store *storage.Store, nowFn func() time.Time, onMutate func()) *Server {
@@ -39,6 +40,10 @@ func NewServer(dataPath string, store *storage.Store, nowFn func() time.Time, on
 		nowFn:    nowFn,
 		onMutate: onMutate,
 	}
+}
+
+func (s *Server) SetAgentNotifyHandler(fn func(taskID string)) {
+	s.onAgentNotify = fn
 }
 
 type rpcRequest struct {
@@ -264,6 +269,7 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 			IncludeCompleted bool   `json:"includeCompleted"`
 			Query            string `json:"query"`
 			OverdueOnly      bool   `json:"overdueOnly"`
+			AgentState       string `json:"agentState"` // "" | "working" | "needs_input" | "any"
 		}
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
 			return nil, err
@@ -274,6 +280,7 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 			filterListID = resolveListID(snap, args.ListID, args.ListName)
 		}
 		q := strings.ToLower(strings.TrimSpace(args.Query))
+		agentFilter := strings.TrimSpace(args.AgentState)
 		now := s.nowFn()
 		var out []domain.Task
 		for _, t := range snap.Tasks {
@@ -286,6 +293,11 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 			if args.OverdueOnly && (t.Completed || t.DueAt == nil || !t.DueAt.Before(now)) {
 				continue
 			}
+			if agentFilter == "any" && t.AgentState == domain.AgentStateNone {
+				continue
+			} else if agentFilter != "" && agentFilter != "any" && string(t.AgentState) != agentFilter {
+				continue
+			}
 			if q != "" && !matchesTaskQuery(t, q) {
 				continue
 			}
@@ -295,16 +307,21 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 
 	case "create_task":
 		var args struct {
-			Title           string `json:"title"`
-			ListID          string `json:"listId"`
-			ListName        string `json:"listName"`
-			Priority        string `json:"priority"`
-			Notes           string `json:"notes"`
-			DueAt           string `json:"dueAt"`
-			ReminderEnabled *bool  `json:"reminderEnabled"`
-			LeadMinutes     int    `json:"leadMinutes"`
-			LinkTarget      string `json:"linkTarget"`
-			LinkLabel       string `json:"linkLabel"`
+			Title                  string `json:"title"`
+			ListID                 string `json:"listId"`
+			ListName               string `json:"listName"`
+			Priority               string `json:"priority"`
+			Notes                  string `json:"notes"`
+			DueAt                  string `json:"dueAt"`
+			Recurrence             string `json:"recurrence"`
+			RecurrenceIntervalDays int    `json:"recurrenceIntervalDays"`
+			ReminderEnabled        *bool  `json:"reminderEnabled"`
+			LeadMinutes            int    `json:"leadMinutes"`
+			LinkTarget             string `json:"linkTarget"`
+			LinkLabel              string `json:"linkLabel"`
+			AgentState             string `json:"agentState"`
+			AgentSource            string `json:"agentSource"`
+			Notify                 bool   `json:"notify"`
 		}
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
 			return nil, err
@@ -319,18 +336,29 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 			}
 			duePtr = &parsed
 		}
+		var recPtr *domain.RecurrenceRule
+		if strings.TrimSpace(args.Recurrence) != "" {
+			recPtr = &domain.RecurrenceRule{
+				Type:         domain.RecurrenceType(strings.TrimSpace(args.Recurrence)),
+				IntervalDays: args.RecurrenceIntervalDays,
+			}
+		}
 		remEnabled := duePtr != nil
 		if args.ReminderEnabled != nil {
 			remEnabled = *args.ReminderEnabled
 		}
+		agentState := domain.AgentState(strings.TrimSpace(args.AgentState))
 		task, err := svc.CreateTask(domain.CreateTaskInput{
 			ListID:          listID,
 			Title:           args.Title,
 			Priority:        domain.Priority(args.Priority),
 			Notes:           args.Notes,
 			DueAt:           duePtr,
+			Recurrence:      recPtr,
 			ReminderEnabled: remEnabled,
 			LeadMinutes:     args.LeadMinutes,
+			AgentState:      agentState,
+			AgentSource:     args.AgentSource,
 		})
 		if err != nil {
 			return nil, err
@@ -343,18 +371,27 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 		if err := s.saveAndNotify(svc); err != nil {
 			return nil, err
 		}
+		if (args.Notify || agentState == domain.AgentStateNeedsInput) && s.onAgentNotify != nil {
+			s.onAgentNotify(task.ID)
+		}
 		return map[string]any{"task": task}, nil
 
 	case "update_task":
 		var args struct {
-			TaskID          string  `json:"taskId"`
-			Title           *string `json:"title"`
-			Priority        *string `json:"priority"`
-			Notes           *string `json:"notes"`
-			DueAt           *string `json:"dueAt"`
-			ClearDueAt      bool    `json:"clearDueAt"`
-			ReminderEnabled *bool   `json:"reminderEnabled"`
-			LeadMinutes     *int    `json:"leadMinutes"`
+			TaskID                 string  `json:"taskId"`
+			Title                  *string `json:"title"`
+			Priority               *string `json:"priority"`
+			Notes                  *string `json:"notes"`
+			DueAt                  *string `json:"dueAt"`
+			ClearDueAt             bool    `json:"clearDueAt"`
+			Recurrence             *string `json:"recurrence"`
+			RecurrenceIntervalDays int     `json:"recurrenceIntervalDays"`
+			ClearRecurrence        bool    `json:"clearRecurrence"`
+			ReminderEnabled        *bool   `json:"reminderEnabled"`
+			LeadMinutes            *int    `json:"leadMinutes"`
+			AgentState             *string `json:"agentState"`
+			AgentSource            *string `json:"agentSource"`
+			Notify                 bool    `json:"notify"`
 		}
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
 			return nil, err
@@ -367,6 +404,7 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 			Notes:           args.Notes,
 			ReminderEnabled: args.ReminderEnabled,
 			LeadMinutes:     args.LeadMinutes,
+			AgentSource:     args.AgentSource,
 		}
 		if args.Priority != nil {
 			p := domain.Priority(*args.Priority)
@@ -383,12 +421,39 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 			in.DueAtSet = true
 			in.DueAt = &parsed
 		}
+		if args.ClearRecurrence {
+			in.RecurrenceSet = true
+			in.Recurrence = nil
+		} else if args.Recurrence != nil {
+			in.RecurrenceSet = true
+			trimmed := strings.TrimSpace(*args.Recurrence)
+			if trimmed == "" || trimmed == "none" {
+				in.Recurrence = nil
+			} else {
+				in.Recurrence = &domain.RecurrenceRule{
+					Type:         domain.RecurrenceType(trimmed),
+					IntervalDays: args.RecurrenceIntervalDays,
+				}
+			}
+		}
+		triggerNotify := args.Notify
+		if args.AgentState != nil {
+			in.AgentStateSet = true
+			st := domain.AgentState(strings.TrimSpace(*args.AgentState))
+			in.AgentState = st
+			if st == domain.AgentStateNeedsInput {
+				triggerNotify = true
+			}
+		}
 		task, err := svc.UpdateTask(args.TaskID, in)
 		if err != nil {
 			return nil, err
 		}
 		if err := s.saveAndNotify(svc); err != nil {
 			return nil, err
+		}
+		if triggerNotify && s.onAgentNotify != nil {
+			s.onAgentNotify(task.ID)
 		}
 		return map[string]any{"task": task}, nil
 
@@ -427,6 +492,27 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 			return nil, err
 		}
 		return map[string]any{"deleted": args.TaskID}, nil
+
+	case "add_task_link":
+		var args struct {
+			TaskID string `json:"taskId"`
+			Target string `json:"target"`
+			Label  string `json:"label"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(args.TaskID) == "" {
+			return nil, errors.New("taskId is required")
+		}
+		task, err := svc.AddTaskLink(args.TaskID, args.Label, args.Target)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.saveAndNotify(svc); err != nil {
+			return nil, err
+		}
+		return map[string]any{"task": task}, nil
 
 	case "add_subtask":
 		var args struct {
@@ -517,7 +603,7 @@ func toolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "list_tasks",
-			"description": "List PinTodo tasks with optional filters by list, completion, keyword query, or overdue status.",
+			"description": "List PinTodo tasks with optional filters by list, completion, keyword query, overdue status, or live AI agent state.",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -526,6 +612,7 @@ func toolDefinitions() []map[string]any {
 					"includeCompleted": map[string]any{"type": "boolean"},
 					"query":            map[string]any{"type": "string"},
 					"overdueOnly":      map[string]any{"type": "boolean"},
+					"agentState":       map[string]any{"type": "string", "enum": []string{"working", "needs_input", "any"}, "description": "Filter by live AI agent status"},
 				},
 			},
 		},
@@ -536,16 +623,21 @@ func toolDefinitions() []map[string]any {
 				"type":     "object",
 				"required": []string{"title"},
 				"properties": map[string]any{
-					"title":           map[string]any{"type": "string"},
-					"listId":          map[string]any{"type": "string"},
-					"listName":        map[string]any{"type": "string"},
-					"priority":        map[string]any{"type": "string", "enum": []string{"high", "medium", "low"}},
-					"notes":           map[string]any{"type": "string"},
-					"dueAt":           map[string]any{"type": "string", "description": "RFC3339 timestamp"},
-					"reminderEnabled": map[string]any{"type": "boolean"},
-					"leadMinutes":     map[string]any{"type": "integer"},
-					"linkTarget":      map[string]any{"type": "string", "description": "Optional http(s) URL or local path"},
-					"linkLabel":       map[string]any{"type": "string"},
+					"title":                  map[string]any{"type": "string"},
+					"listId":                 map[string]any{"type": "string"},
+					"listName":               map[string]any{"type": "string"},
+					"priority":               map[string]any{"type": "string", "enum": []string{"high", "medium", "low"}},
+					"notes":                  map[string]any{"type": "string"},
+					"dueAt":                  map[string]any{"type": "string", "description": "RFC3339 timestamp"},
+					"recurrence":             map[string]any{"type": "string", "enum": []string{"daily", "weekdays", "weekly", "monthly", "interval"}},
+					"recurrenceIntervalDays": map[string]any{"type": "integer", "description": "Days between occurrences when recurrence=interval"},
+					"reminderEnabled":        map[string]any{"type": "boolean"},
+					"leadMinutes":            map[string]any{"type": "integer"},
+					"linkTarget":             map[string]any{"type": "string", "description": "Optional http(s) URL, IDE URI (vscode://, cursor://, etc.), or local path"},
+					"linkLabel":              map[string]any{"type": "string"},
+					"agentState":             map[string]any{"type": "string", "enum": []string{"", "working", "needs_input"}, "description": "Live AI agent status shown on the desktop widget"},
+					"agentSource":            map[string]any{"type": "string", "description": "Agent name such as Claude Code or Cursor"},
+					"notify":                 map[string]any{"type": "boolean", "description": "Send a Windows desktop toast notification for this task"},
 				},
 			},
 		},
@@ -556,14 +648,20 @@ func toolDefinitions() []map[string]any {
 				"type":     "object",
 				"required": []string{"taskId"},
 				"properties": map[string]any{
-					"taskId":          map[string]any{"type": "string"},
-					"title":           map[string]any{"type": "string"},
-					"priority":        map[string]any{"type": "string", "enum": []string{"high", "medium", "low"}},
-					"notes":           map[string]any{"type": "string"},
-					"dueAt":           map[string]any{"type": "string"},
-					"clearDueAt":      map[string]any{"type": "boolean"},
-					"reminderEnabled": map[string]any{"type": "boolean"},
-					"leadMinutes":     map[string]any{"type": "integer"},
+					"taskId":                 map[string]any{"type": "string"},
+					"title":                  map[string]any{"type": "string"},
+					"priority":               map[string]any{"type": "string", "enum": []string{"high", "medium", "low"}},
+					"notes":                  map[string]any{"type": "string"},
+					"dueAt":                  map[string]any{"type": "string"},
+					"clearDueAt":             map[string]any{"type": "boolean"},
+					"recurrence":             map[string]any{"type": "string", "enum": []string{"", "daily", "weekdays", "weekly", "monthly", "interval"}},
+					"recurrenceIntervalDays": map[string]any{"type": "integer"},
+					"clearRecurrence":        map[string]any{"type": "boolean"},
+					"reminderEnabled":        map[string]any{"type": "boolean"},
+					"leadMinutes":            map[string]any{"type": "integer"},
+					"agentState":             map[string]any{"type": "string", "enum": []string{"", "working", "needs_input"}},
+					"agentSource":            map[string]any{"type": "string"},
+					"notify":                 map[string]any{"type": "boolean"},
 				},
 			},
 		},
@@ -587,6 +685,19 @@ func toolDefinitions() []map[string]any {
 				"required": []string{"taskId"},
 				"properties": map[string]any{
 					"taskId": map[string]any{"type": "string"},
+				},
+			},
+		},
+		{
+			"name":        "add_task_link",
+			"description": "Attach an http(s) URL, developer IDE URI (vscode://, cursor://, obsidian://, etc.), or local path to an existing task.",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"taskId", "target"},
+				"properties": map[string]any{
+					"taskId": map[string]any{"type": "string"},
+					"target": map[string]any{"type": "string"},
+					"label":  map[string]any{"type": "string"},
 				},
 			},
 		},

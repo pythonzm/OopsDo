@@ -12,6 +12,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CheckCircle2, SearchX } from "lucide-react";
+import { useT } from "../lib/i18n";
 import { useAppStore } from "../store/useAppStore";
 import type { Task, TaskList as TaskListModel } from "../types";
 import { TaskRow } from "./TaskRow";
@@ -32,6 +33,7 @@ export function TaskList({
   isFiltered,
   listNamesById,
 }: TaskListProps) {
+  const { t } = useT();
   const reorderTasks = useAppStore((s) => s.reorderTasks);
   const canDrag = list.sortMode === "manual" && !isFiltered;
 
@@ -64,12 +66,12 @@ export function TaskList({
           {isFiltered ? (
             <>
               <SearchX className="h-8 w-8 opacity-40" />
-              <p className="text-xs">没有匹配该关键词的待办</p>
+              <p className="text-xs">{t("search.noResults")}</p>
             </>
           ) : (
             <>
               <CheckCircle2 className="h-8 w-8 opacity-40" />
-              <p className="text-xs">当前清单很清爽，在上方输入一条待办吧</p>
+              <p className="text-xs">{t("task.empty")}</p>
             </>
           )}
         </div>

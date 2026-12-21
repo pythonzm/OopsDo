@@ -1,13 +1,26 @@
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { useAppStore } from "../store/useAppStore";
+import { useT } from "../lib/i18n";
+import { getFocusRemainingSec, useAppStore } from "../store/useAppStore";
+import { formatClock } from "./FocusBar";
 
 interface EdgeCapsuleProps {
   activeCount: number;
   overdueCount: number;
+  needsInputCount: number;
+  workingCount: number;
+  nowMs: number;
 }
 
-export function EdgeCapsule({ activeCount, overdueCount }: EdgeCapsuleProps) {
+export function EdgeCapsule({
+  activeCount,
+  overdueCount,
+  needsInputCount,
+  workingCount,
+  nowMs,
+}: EdgeCapsuleProps) {
+  const { t } = useT();
   const settings = useAppStore((s) => s.settings);
+  const focus = useAppStore((s) => s.focus);
   const toggleCollapse = useAppStore((s) => s.toggleCollapse);
   const undockEdge = useAppStore((s) => s.undockEdge);
   const setEdgePreview = useAppStore((s) => s.setEdgePreview);
@@ -15,6 +28,11 @@ export function EdgeCapsule({ activeCount, overdueCount }: EdgeCapsuleProps) {
   const isTopmost = settings.pinMode === "topmost";
   const side = settings.dockSide;
   const dragClass = settings.positionLocked ? "" : "wails-drag";
+
+  const focusActive = focus.active && !focus.finished;
+  const focusRemainingSec = focusActive ? getFocusRemainingSec(focus, nowMs) : 0;
+  const focusMinsLabel =
+    focusRemainingSec >= 60 ? `${Math.ceil(focusRemainingSec / 60)}m` : `${focusRemainingSec}s`;
 
   const handleClick = () => {
     if (settings.collapsed) {
@@ -24,24 +42,33 @@ export function EdgeCapsule({ activeCount, overdueCount }: EdgeCapsuleProps) {
     }
   };
 
-  const dotClass =
-    overdueCount > 0
-      ? "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.85)]"
-      : isTopmost
-        ? "bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]"
-        : "bg-emerald-400";
+  const dotClass = focusActive
+    ? "bg-sky-400 animate-pulse shadow-[0_0_8px_rgba(56,189,248,0.95)]"
+    : needsInputCount > 0
+      ? "bg-amber-400 animate-pulse shadow-[0_0_8px_rgba(251,191,36,0.95)]"
+      : overdueCount > 0
+        ? "bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.85)]"
+        : workingCount > 0
+          ? "bg-sky-400 animate-pulse shadow-[0_0_8px_rgba(56,189,248,0.8)]"
+          : isTopmost
+            ? "bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]"
+            : "bg-emerald-400";
+
+  const tooltip = focusActive ? t("capsule.focusTitle") : t("capsule.title");
 
   if (side === "top") {
     return (
       <div
         onMouseEnter={() => void setEdgePreview(true)}
         onClick={handleClick}
-        title="悬停滑出待办，点击取消贴边并展开"
-        className={`widget-shell ${dragClass} flex h-screen w-screen cursor-pointer items-center justify-between rounded-b-xl border-t-0 px-3`}
+        title={tooltip}
+        className={`widget-shell ${dragClass} flex h-screen w-screen cursor-pointer items-center justify-between gap-1.5 rounded-b-xl border-t-0 px-3`}
       >
         <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
-        <span className="text-[11px] font-medium text-[var(--text-primary)]">
-          PinTodo · {activeCount}
+        <span className="truncate font-mono text-[11px] font-medium text-[var(--text-primary)]">
+          {focusActive
+            ? `${formatClock(focusRemainingSec)}${focus.taskTitle ? ` · ${focus.taskTitle}` : ""}`
+            : `PinTodo · ${activeCount}`}
         </span>
         <ChevronDown className="h-3 w-3 shrink-0 text-[var(--text-secondary)]" />
       </div>
@@ -53,15 +80,21 @@ export function EdgeCapsule({ activeCount, overdueCount }: EdgeCapsuleProps) {
     <div
       onMouseEnter={() => void setEdgePreview(true)}
       onClick={handleClick}
-      title="悬停滑出待办，点击取消贴边并展开"
+      title={tooltip}
       className={`widget-shell ${dragClass} flex h-screen w-screen cursor-pointer flex-col items-center justify-between py-2.5 ${
         isLeft ? "rounded-r-xl border-l-0" : "rounded-l-xl border-r-0"
       }`}
     >
       <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
 
-      <span className="text-[11px] font-bold leading-none text-[var(--text-primary)]">
-        {activeCount}
+      <span
+        className={`font-bold leading-none ${
+          focusActive
+            ? "font-mono text-[10px] text-sky-400"
+            : "text-[11px] text-[var(--text-primary)]"
+        }`}
+      >
+        {focusActive ? focusMinsLabel : activeCount}
       </span>
 
       <div className="text-[var(--text-secondary)]">

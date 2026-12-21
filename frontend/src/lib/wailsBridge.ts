@@ -3,11 +3,16 @@ import type {
   CreateTaskInput,
   HotkeyConfig,
   HotkeyUpdateResponse,
+  LicenseStatus,
+  MCPClientStatus,
   PickPathResult,
   RescheduleResponse,
   Settings,
+  SyncResult,
   UndoResponse,
+  UpdateInfo,
   UpdateTaskInput,
+  WebDAVConfig,
   WorkspaceData,
 } from "../types";
 
@@ -51,6 +56,7 @@ interface GoAppBindings {
   SetOpacity(opacity: number): Promise<Settings>;
   SetFocusOpaque(enabled: boolean): Promise<Settings>;
   SetTheme(theme: string): Promise<Settings>;
+  SetLanguage(lang: string): Promise<Settings>;
   SetAutoStart(enabled: boolean): Promise<Settings>;
   UpdateHotkeys(cfg: HotkeyConfig): Promise<HotkeyUpdateResponse>;
   HideToTray(): Promise<void>;
@@ -60,6 +66,18 @@ interface GoAppBindings {
   PickDataFolder(): Promise<PickPathResult>;
   SwitchDataPath(newPath: string, loadExisting: boolean): Promise<BootstrapState>;
   SendTestToast(): Promise<void>;
+  NotifyFocusFinished(taskTitle: string, mode: string): Promise<void>;
+  DetectMCPClients(): Promise<MCPClientStatus[]>;
+  InstallMCPClient(clientID: string): Promise<MCPClientStatus>;
+  UninstallMCPClient(clientID: string): Promise<MCPClientStatus>;
+  GetMCPConfigSnippet(): Promise<string>;
+  GetLicenseStatus(): Promise<LicenseStatus>;
+  ActivateLicense(rawKey: string): Promise<LicenseStatus>;
+  DeactivateLicense(): Promise<LicenseStatus>;
+  SaveWebDAVConfig(dav: WebDAVConfig): Promise<Settings>;
+  TestWebDAVConnection(dav: WebDAVConfig): Promise<string>;
+  SyncWebDAVNow(): Promise<SyncResult>;
+  CheckForUpdates(): Promise<UpdateInfo>;
 }
 
 interface WailsRuntime {

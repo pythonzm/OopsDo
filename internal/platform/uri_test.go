@@ -33,3 +33,50 @@ func TestParseToastURI(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateLinkTargetWhitelist(t *testing.T) {
+	allowedURIs := []string{
+		"https://github.com/pythonzm/todo",
+		"http://localhost:3000/docs",
+		"vscode://file/C:/repo/main.go:10",
+		"cursor://file/C:/repo/app.tsx",
+		"windsurf://file/D:/work/index.ts",
+		"jetbrains://goland/navigate/reference?project=todo",
+		"obsidian://open?vault=Work&file=Spec",
+		"notion://www.notion.so/page-123",
+	}
+	for _, raw := range allowedURIs {
+		kind, err := ValidateLinkTarget(raw)
+		if err != nil || kind != LinkTargetURI {
+			t.Errorf("ValidateLinkTarget(%q) = (%v, %v), want (LinkTargetURI, nil)", raw, kind, err)
+		}
+	}
+
+	localPaths := []string{
+		`C:\Users\zm\notes.txt`,
+		`D:/Projects/todo`,
+		`\\fileserver\shared\spec.pdf`,
+		`/home/zm/todo/README.md`,
+	}
+	for _, raw := range localPaths {
+		kind, err := ValidateLinkTarget(raw)
+		if err != nil || kind != LinkTargetLocal {
+			t.Errorf("ValidateLinkTarget(%q) = (%v, %v), want (LinkTargetLocal, nil)", raw, kind, err)
+		}
+	}
+
+	blocked := []string{
+		"",
+		"javascript:alert(1)",
+		"cmd:calc.exe",
+		"ms-msdt:/id%20PCWDiagnostic",
+		"file:///C:/Windows/System32/calc.exe",
+		"powershell://run",
+		"https://",
+	}
+	for _, raw := range blocked {
+		if _, err := ValidateLinkTarget(raw); err == nil {
+			t.Errorf("ValidateLinkTarget(%q) expected error, got nil", raw)
+		}
+	}
+}

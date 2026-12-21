@@ -16,15 +16,15 @@ const WEEKDAY_MAP: Record<string, number> = {
   六: 6,
 };
 
-function formatDisplay(d: Date, now: Date): string {
+function formatDisplay(d: Date, now: Date, locale: "zh" | "en" = "zh"): string {
   const hh = String(d.getHours()).padStart(2, "0");
   const mm = String(d.getMinutes()).padStart(2, "0");
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const startTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diff = Math.round((startTarget - startToday) / 86_400_000);
-  if (diff === 0) return `今天 ${hh}:${mm}`;
-  if (diff === 1) return `明天 ${hh}:${mm}`;
-  if (diff === 2) return `后天 ${hh}:${mm}`;
+  if (diff === 0) return `${locale === "en" ? "Today" : "今天"} ${hh}:${mm}`;
+  if (diff === 1) return `${locale === "en" ? "Tomorrow" : "明天"} ${hh}:${mm}`;
+  if (diff === 2 && locale === "zh") return `后天 ${hh}:${mm}`;
   const mo = String(d.getMonth() + 1).padStart(2, "0");
   const da = String(d.getDate()).padStart(2, "0");
   return `${mo}-${da} ${hh}:${mm}`;
@@ -89,7 +89,11 @@ function parseOptionalTime(
  * - "tomorrow 5pm send report"
  * - "in 45m check oven"
  */
-export function parseNaturalDate(input: string, now = new Date()): ParsedNaturalDate | null {
+export function parseNaturalDate(
+  input: string,
+  now = new Date(),
+  locale: "zh" | "en" = "zh",
+): ParsedNaturalDate | null {
   const raw = input.trim();
   if (raw.length < 2) return null;
 
@@ -109,7 +113,7 @@ export function parseNaturalDate(input: string, now = new Date()): ParsedNatural
       dueAt: target.toISOString(),
       matchedText: relZh[0],
       cleanTitle: stripMatch(raw, relZh),
-      displayLabel: formatDisplay(target, now),
+      displayLabel: formatDisplay(target, now, locale),
     };
   }
 
@@ -125,7 +129,7 @@ export function parseNaturalDate(input: string, now = new Date()): ParsedNatural
       dueAt: target.toISOString(),
       matchedText: relEn[0],
       cleanTitle: stripMatch(raw, relEn),
-      displayLabel: formatDisplay(target, now),
+      displayLabel: formatDisplay(target, now, locale),
     };
   }
 
@@ -162,7 +166,7 @@ export function parseNaturalDate(input: string, now = new Date()): ParsedNatural
       dueAt: target.toISOString(),
       matchedText: dayZh[0],
       cleanTitle: stripMatch(raw, dayZh),
-      displayLabel: formatDisplay(target, now),
+      displayLabel: formatDisplay(target, now, locale),
     };
   }
 
@@ -189,7 +193,7 @@ export function parseNaturalDate(input: string, now = new Date()): ParsedNatural
       dueAt: target.toISOString(),
       matchedText: weekZh[0],
       cleanTitle: stripMatch(raw, weekZh),
-      displayLabel: formatDisplay(target, now),
+      displayLabel: formatDisplay(target, now, locale),
     };
   }
 
@@ -217,7 +221,7 @@ export function parseNaturalDate(input: string, now = new Date()): ParsedNatural
         dueAt: target.toISOString(),
         matchedText: dateExplicit[0],
         cleanTitle: stripMatch(raw, dateExplicit),
-        displayLabel: formatDisplay(target, now),
+        displayLabel: formatDisplay(target, now, locale),
       };
     }
   }
@@ -232,7 +236,7 @@ export function parseNaturalDate(input: string, now = new Date()): ParsedNatural
       dueAt: target.toISOString(),
       matchedText: dayEn[0],
       cleanTitle: stripMatch(raw, dayEn),
-      displayLabel: formatDisplay(target, now),
+      displayLabel: formatDisplay(target, now, locale),
     };
   }
 
@@ -259,7 +263,7 @@ export function parseNaturalDate(input: string, now = new Date()): ParsedNatural
       dueAt: target.toISOString(),
       matchedText: timeOnly[0],
       cleanTitle: stripMatch(raw, timeOnly),
-      displayLabel: formatDisplay(target, now),
+      displayLabel: formatDisplay(target, now, locale),
     };
   }
 

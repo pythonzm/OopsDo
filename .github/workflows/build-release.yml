@@ -43,28 +43,60 @@ jobs:
       - name: Tidy Go Modules & Run Unit Tests
         run: |
           go mod tidy
-          go test -v ./internal/domain/... ./internal/storage/... ./internal/reminder/... ./internal/platform/... ./internal/mcp/...
+          go test -v ./internal/...
 
       - name: Embed Windows Icon & Manifest (.syso)
         run: |
           go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64
 
-      - name: Build PinTodo.exe (Production Single-Binary)
+      - name: Resolve Version & Build PinTodo.exe
+        env:
+          LICENSE_PUBKEY: ${{ secrets.PINTODO_LICENSE_PUBKEY }}
+          LEMONSQUEEZY_STORE_ID: ${{ secrets.PINTODO_LEMONSQUEEZY_STORE_ID }}
         run: |
+          $ver = "0.2.0"
+          if ($env:GITHUB_REF -like "refs/tags/v*") {
+            $ver = $env:GITHUB_REF.Substring("refs/tags/v".Length)
+          }
+          "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+          $ldflags = "-w -s -H windowsgui -X pintodo/internal/updater.CurrentVersion=$ver"
+          if ($env:LICENSE_PUBKEY) {
+            $ldflags += " -X pintodo/internal/license.DefaultPublicKeyHex=$env:LICENSE_PUBKEY"
+          }
+          if ($env:LEMONSQUEEZY_STORE_ID) {
+            $ldflags += " -X pintodo/internal/license.LemonSqueezyStoreID=$env:LEMONSQUEEZY_STORE_ID"
+          }
+
           New-Item -ItemType Directory -Force -Path build/bin | Out-Null
-          go build -tags desktop,production -ldflags "-w -s -H windowsgui" -o build/bin/PinTodo.exe .
+          go build -tags desktop,production -ldflags $ldflags -o build/bin/PinTodo.exe .
           Get-Item build/bin/PinTodo.exe | Select-Object Name, Length
 
-      - name: Upload PinTodo.exe Artifact
+      - name: Pack Unsigned MSIX (for Microsoft Store Submission)
+        env:
+          MSIX_IDENTITY: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY: ${{ vars.MSIX_PUBLISHER_DISPLAY }}
+        run: |
+          $idName = if ($env:MSIX_IDENTITY) { $env:MSIX_IDENTITY } else { "PinTodo.DesktopWidget" }
+          $pub    = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { "CN=PinTodo" }
+          $pubDis = if ($env:MSIX_PUBLISHER_DISPLAY) { $env:MSIX_PUBLISHER_DISPLAY } else { "PinTodo" }
+          .\scripts\build-msix.ps1 -Version $env:APP_VERSION -IdentityName $idName -Publisher $pub -PublisherDisplay $pubDis
+
+      - name: Upload Windows Artifacts (EXE + MSIX)
         uses: actions/upload-artifact@v4
         with:
           name: PinTodo-windows-amd64
-          path: build/bin/PinTodo.exe
+          path: |
+            build/bin/PinTodo.exe
+            build/msix/*.msix
           if-no-files-found: error
 
       - name: Publish GitHub Release on Tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/bin/PinTodo.exe
+          files: |
+            build/bin/PinTodo.exe
+            build/msix/*.msix
           generate_release_notes: true

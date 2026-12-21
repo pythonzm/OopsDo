@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"sync"
 	"sync/atomic"
@@ -10,9 +11,12 @@ import (
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"pintodo/internal/domain"
+	"pintodo/internal/license"
 	"pintodo/internal/platform"
 	"pintodo/internal/reminder"
 	"pintodo/internal/storage"
+	"pintodo/internal/syncer"
+	"pintodo/internal/updater"
 )
 
 const WindowTitle = "PinTodo"
@@ -27,6 +31,12 @@ type Deps struct {
 	IconICO     []byte
 }
 
+type SyncState struct {
+	Syncing    bool   `json:"syncing"`
+	LastSyncAt string `json:"lastSyncAt,omitempty"`
+	LastError  string `json:"lastError,omitempty"`
+}
+
 type App struct {
 	ctx          context.Context
 	deps         Deps
@@ -34,18 +44,26 @@ type App struct {
 	appDir       string
 	settingsPath string
 
-	mu           sync.RWMutex
-	settings     domain.Settings
-	dataPath     string
-	warning      string
-	hotkeyStatus platform.HotkeyResult
-	pendingActs  []platform.IPCAction
-	edgePreview  bool
-	ready        bool
+	mu            sync.RWMutex
+	settings      domain.Settings
+	dataPath      string
+	warning       string
+	hotkeyStatus  platform.HotkeyResult
+	pendingActs   []platform.IPCAction
+	edgePreview   bool
+	ready         bool
+	licenseStatus license.Status
+	syncState     SyncState
+	updateInfo    *updater.UpdateInfo
 
-	svc       *domain.Service
-	scheduler *reminder.Scheduler
-	quitting  atomic.Bool
+	svc          *domain.Service
+	scheduler    *reminder.Scheduler
+	verifier     *license.Verifier
+	davClient    *syncer.WebDAVClient
+	updateCheck  *updater.Checker
+	syncStopCh   chan struct{}
+	syncResetCh  chan struct{}
+	quitting     atomic.Bool
 }
 
 func New(deps Deps) *App {
@@ -68,15 +86,32 @@ func New(deps Deps) *App {
 	}
 
 	svc := domain.NewService(&ws, time.Now)
+	verifier := license.NewDefaultVerifier()
+	licStatus := license.FreeStatus()
+	if cfg.LicenseKey != "" {
+		if stLic, err := verifier.VerifyOffline(cfg.LicenseKey); err == nil {
+			licStatus = stLic
+		} else {
+			licStatus = stLic
+			licStatus.Error = err.Error()
+		}
+	}
+
 	a := &App{
-		deps:         deps,
-		store:        st,
-		appDir:       appDir,
-		settingsPath: settingsPath,
-		settings:     cfg,
-		dataPath:     dataPath,
-		warning:      warn,
-		svc:          svc,
+		deps:          deps,
+		store:         st,
+		appDir:        appDir,
+		settingsPath:  settingsPath,
+		settings:      cfg,
+		dataPath:      dataPath,
+		warning:       warn,
+		licenseStatus: licStatus,
+		svc:           svc,
+		verifier:      verifier,
+		davClient:     syncer.NewWebDAVClient(nil),
+		updateCheck:   updater.NewChecker(nil),
+		syncStopCh:    make(chan struct{}),
+		syncResetCh:   make(chan struct{}, 1),
 	}
 
 	a.scheduler = reminder.NewScheduler(svc, reminder.RealClock{}, deps.Notifier, func() {
@@ -106,8 +141,11 @@ func (a *App) QueueIPCAction(act platform.IPCAction) {
 
 func (a *App) Startup(ctx context.Context) {
 	a.ctx = ctx
+	cfg := a.InitialSettings()
+	locale := a.resolveLocale(cfg.Language)
 
 	if a.deps.Notifier != nil {
+		a.deps.Notifier.SetLocale(locale)
 		go func() {
 			if err := a.deps.Notifier.Init(); err != nil {
 				log.Printf("app: notifier init error: %v", err)
@@ -115,7 +153,6 @@ func (a *App) Startup(ctx context.Context) {
 		}()
 	}
 
-	cfg := a.InitialSettings()
 	if a.deps.AutoStarter != nil {
 		if err := a.deps.AutoStarter.Sync(cfg.AutoStart); err != nil {
 			log.Printf("app: autostart sync error: %v", err)
@@ -123,6 +160,7 @@ func (a *App) Startup(ctx context.Context) {
 	}
 
 	if a.deps.Tray != nil {
+		a.deps.Tray.SetLocale(locale)
 		if err := a.deps.Tray.Start(a.deps.IconICO, platform.TrayCallbacks{
 			OnShow:         a.showAndFocus,
 			OnTogglePin:    func() { _, _ = a.TogglePinMode() },
@@ -199,6 +237,31 @@ func (a *App) DomReady(ctx context.Context) {
 		time.Sleep(1500 * time.Millisecond)
 		a.scheduler.TriggerCatchUp()
 	}()
+
+	// Re-validate online LemonSqueezy license keys in background if saved key isn't offline Ed25519.
+	if cfg.LicenseKey != "" && !a.isPro() && !hasOfflinePrefix(cfg.LicenseKey) {
+		go func(k string) {
+			ctxCheck, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+			defer cancel()
+			if stLic, err := a.verifier.Verify(ctxCheck, k); err == nil && stLic.Active {
+				a.mu.Lock()
+				a.licenseStatus = stLic
+				a.mu.Unlock()
+				a.emit(EventLicenseUpdated, stLic)
+			}
+		}(cfg.LicenseKey)
+	}
+
+	// Start background WebDAV auto-sync loop (only runs when Pro + WebDAV enabled + interval > 0).
+	go a.webdavSyncLoop()
+
+	// Check for newer GitHub releases once on startup (non-blocking).
+	go func() {
+		time.Sleep(4 * time.Second)
+		if info, err := a.CheckForUpdates(); err == nil && info.HasUpdate {
+			a.emit(EventUpdateAvailable, info)
+		}
+	}()
 }
 
 func (a *App) BeforeClose(ctx context.Context) bool {
@@ -212,6 +275,11 @@ func (a *App) BeforeClose(ctx context.Context) bool {
 }
 
 func (a *App) Shutdown(ctx context.Context) {
+	select {
+	case <-a.syncStopCh:
+	default:
+		close(a.syncStopCh)
+	}
 	a.scheduler.Stop()
 	if a.deps.Hotkeys != nil {
 		a.deps.Hotkeys.Stop()
@@ -264,6 +332,29 @@ func (a *App) handleIPCAction(act platform.IPCAction) {
 			a.svc.ReplaceWorkspace(loaded)
 			a.scheduler.Reschedule()
 			a.emitWorkspace()
+		}
+	case "agent_notify":
+		// Triggered by PinTodo --mcp when an AI agent marks a task as needs_input or notify=true.
+		a.mu.RLock()
+		path := a.dataPath
+		a.mu.RUnlock()
+		if loaded, _, err := a.store.LoadWorkspace(path); err == nil {
+			a.svc.ReplaceWorkspace(loaded)
+			a.scheduler.Reschedule()
+			a.emitWorkspace()
+		}
+		if act.TaskID != "" && a.deps.Notifier != nil {
+			if task, ok := a.svc.FindTask(act.TaskID); ok {
+				label := a.svc.ListNameByID(task.ListID)
+				if task.AgentSource != "" {
+					label = task.AgentSource + " · " + label
+				}
+				go func(t domain.Task, l string) {
+					if err := a.deps.Notifier.NotifyTask(t, l); err != nil {
+						log.Printf("app: agent notify toast failed: %v", err)
+					}
+				}(task, label)
+			}
 		}
 	}
 }
@@ -388,5 +479,72 @@ func (a *App) resolveDarkTheme(mode domain.ThemeMode) bool {
 			return a.deps.Window.IsSystemDarkTheme()
 		}
 		return true
+	}
+}
+
+func (a *App) resolveLocale(mode domain.LanguageMode) string {
+	switch mode {
+	case domain.LanguageEn:
+		return "en"
+	case domain.LanguageZh:
+		return "zh"
+	default:
+		return platform.SystemLocale()
+	}
+}
+
+func (a *App) isPro() bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.licenseStatus.Active && a.licenseStatus.Tier == license.TierPro
+}
+
+func (a *App) requirePro(feature string) error {
+	if a.isPro() {
+		return nil
+	}
+	if a.resolveLocale(a.InitialSettings().Language) == "en" {
+		return fmt.Errorf("%w: %s requires PinTodo Pro", domain.ErrProRequired, feature)
+	}
+	return fmt.Errorf("%w：%s 需要激活 PinTodo Pro", domain.ErrProRequired, feature)
+}
+
+func hasOfflinePrefix(k string) bool {
+	return len(k) >= len(license.KeyPrefix) && k[:len(license.KeyPrefix)] == license.KeyPrefix
+}
+
+func (a *App) triggerSyncReset() {
+	select {
+	case a.syncResetCh <- struct{}{}:
+	default:
+	}
+}
+
+func (a *App) webdavSyncLoop() {
+	for {
+		cfg := a.InitialSettings()
+		interval := time.Duration(cfg.WebDAV.IntervalMinutes) * time.Minute
+		if !cfg.WebDAV.Enabled || cfg.WebDAV.Endpoint == "" || interval <= 0 {
+			select {
+			case <-a.syncStopCh:
+				return
+			case <-a.syncResetCh:
+				continue
+			}
+		}
+
+		timer := time.NewTimer(interval)
+		select {
+		case <-a.syncStopCh:
+			timer.Stop()
+			return
+		case <-a.syncResetCh:
+			timer.Stop()
+			continue
+		case <-timer.C:
+			if a.isPro() {
+				_, _ = a.SyncWebDAVNow()
+			}
+		}
 	}
 }

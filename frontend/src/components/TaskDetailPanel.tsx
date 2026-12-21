@@ -1,33 +1,32 @@
 import { useEffect, useState } from "react";
 import {
   Bell,
+  Bot,
   Check,
   Clock,
+  Crown,
   ExternalLink,
   FolderPlus,
   Link2,
   Plus,
+  Repeat,
   Trash2,
   X,
 } from "lucide-react";
+import { useT } from "../lib/i18n";
 import { fromLocalDateTimeInput, toLocalDateTimeInput } from "../lib/sortTasks";
 import { useAppStore } from "../store/useAppStore";
-import type { Priority, Task } from "../types";
+import type { Priority, RecurrenceType, Task } from "../types";
 
 interface TaskDetailPanelProps {
   task: Task;
 }
 
-const LEAD_OPTIONS = [
-  { value: 0, label: "准点提醒" },
-  { value: 5, label: "提前 5 分钟" },
-  { value: 10, label: "提前 10 分钟" },
-  { value: 15, label: "提前 15 分钟" },
-  { value: 30, label: "提前 30 分钟" },
-  { value: 60, label: "提前 1 小时" },
-];
-
 export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
+  const { t } = useT();
+  const license = useAppStore((s) => s.license);
+  const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
+  const showBanner = useAppStore((s) => s.showBanner);
   const updateTask = useAppStore((s) => s.updateTask);
   const deleteTask = useAppStore((s) => s.deleteTask);
   const snoozeTask = useAppStore((s) => s.snoozeTask);
@@ -42,6 +41,7 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
   const [title, setTitle] = useState(task.title);
   const [notes, setNotes] = useState(task.notes);
   const [dueLocal, setDueLocal] = useState(toLocalDateTimeInput(task.dueAt));
+  const [intervalDays, setIntervalDays] = useState(task.recurrence?.intervalDays || 2);
   const [newSubTitle, setNewSubTitle] = useState("");
   const [newLinkTarget, setNewLinkTarget] = useState("");
 
@@ -49,7 +49,10 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
     setTitle(task.title);
     setNotes(task.notes);
     setDueLocal(toLocalDateTimeInput(task.dueAt));
-  }, [task.id, task.title, task.notes, task.dueAt]);
+    if (task.recurrence?.intervalDays && task.recurrence.intervalDays > 0) {
+      setIntervalDays(task.recurrence.intervalDays);
+    }
+  }, [task.id, task.title, task.notes, task.dueAt, task.recurrence?.intervalDays]);
 
   const commitTitle = () => {
     const trimmed = title.trim();
@@ -76,6 +79,40 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
     });
   };
 
+  const handleRecurrenceChange = (val: RecurrenceType) => {
+    if (!val) {
+      void updateTask(task.id, { recurrenceSet: true, recurrence: null });
+      return;
+    }
+    if (!license.active) {
+      showBanner(t("pro.recurrenceLocked"));
+      setSettingsOpen(true);
+      return;
+    }
+    if (val === "interval") {
+      const days = Math.max(1, Math.min(365, intervalDays || 2));
+      setIntervalDays(days);
+      void updateTask(task.id, {
+        recurrenceSet: true,
+        recurrence: { type: "interval", intervalDays: days },
+      });
+    } else {
+      void updateTask(task.id, {
+        recurrenceSet: true,
+        recurrence: { type: val },
+      });
+    }
+  };
+
+  const handleIntervalDaysChange = (raw: string) => {
+    const parsed = Math.max(1, Math.min(365, Number(raw) || 1));
+    setIntervalDays(parsed);
+    void updateTask(task.id, {
+      recurrenceSet: true,
+      recurrence: { type: "interval", intervalDays: parsed },
+    });
+  };
+
   const handleAddSubtask = async () => {
     const trimmed = newSubTitle.trim();
     if (!trimmed) return;
@@ -90,13 +127,44 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
     setNewLinkTarget("");
   };
 
+  const leadOptions = [
+    { value: 0, label: t("detail.lead0") },
+    { value: 5, label: t("detail.lead5") },
+    { value: 10, label: t("detail.lead10") },
+    { value: 15, label: t("detail.lead15") },
+    { value: 30, label: t("detail.lead30") },
+    { value: 60, label: t("detail.lead60") },
+  ];
+
+  const recurrenceOptions: { value: RecurrenceType; label: string }[] = [
+    { value: "", label: t("detail.recNone") },
+    { value: "daily", label: t("detail.recDaily") },
+    { value: "weekdays", label: t("detail.recWeekdays") },
+    { value: "weekly", label: t("detail.recWeekly") },
+    { value: "monthly", label: t("detail.recMonthly") },
+    { value: "interval", label: t("detail.recInterval") },
+  ];
+
   const priorities: { value: Priority; label: string; active: string }[] = [
-    { value: "high", label: "高", active: "bg-rose-500/25 text-rose-300 border-rose-400/50" },
-    { value: "medium", label: "中", active: "bg-amber-500/25 text-amber-300 border-amber-400/50" },
-    { value: "low", label: "低", active: "bg-slate-500/25 text-slate-300 border-slate-400/50" },
+    {
+      value: "high",
+      label: t("priority.high"),
+      active: "bg-rose-500/25 text-rose-300 border-rose-400/50",
+    },
+    {
+      value: "medium",
+      label: t("priority.medium"),
+      active: "bg-amber-500/25 text-amber-300 border-amber-400/50",
+    },
+    {
+      value: "low",
+      label: t("priority.low"),
+      active: "bg-slate-500/25 text-slate-300 border-slate-400/50",
+    },
   ];
 
   const links = task.links ?? [];
+  const currentRecurrence: RecurrenceType = task.recurrence?.type ?? "";
 
   return (
     <div className="space-y-2.5 border-t border-[var(--border-subtle)] px-2.5 py-2.5 text-xs">
@@ -115,7 +183,7 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
 
       {/* Priority */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] text-[var(--text-secondary)]">优先级</span>
+        <span className="text-[11px] text-[var(--text-secondary)]">{t("priority.label")}</span>
         <div className="flex gap-1">
           {priorities.map((p) => (
             <button
@@ -134,7 +202,7 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
         </div>
       </div>
 
-      {/* Due & Reminder */}
+      {/* Due, Recurrence & Reminder */}
       <div className="space-y-1.5 rounded-lg bg-black/10 p-2">
         <div className="flex items-center gap-1.5">
           <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
@@ -148,12 +216,53 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
             <button
               type="button"
               onClick={() => handleDueChange("")}
-              title="清除截止时间"
+              title={t("detail.clearDue")}
               className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--panel-hover)] hover:text-rose-400"
             >
               <X className="h-3 w-3" />
             </button>
           )}
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+            <Repeat className="h-3 w-3" />
+            <span>{t("detail.recurrence")}</span>
+            {!license.active && (
+              <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1 py-0.2 text-[9px] font-semibold text-amber-300">
+                <Crown className="h-2.5 w-2.5" />
+                {t("pro.badge")}
+              </span>
+            )}
+          </span>
+          <div className="flex items-center gap-1">
+            <select
+              value={currentRecurrence}
+              onChange={(e) => handleRecurrenceChange(e.target.value as RecurrenceType)}
+              className="rounded border border-[var(--border-subtle)] bg-slate-900/80 px-1.5 py-0.5 text-[11px] text-slate-100 outline-none"
+            >
+              {recurrenceOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            {currentRecurrence === "interval" && (
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={intervalDays}
+                  onChange={(e) => handleIntervalDaysChange(e.target.value)}
+                  className="w-12 rounded border border-[var(--border-subtle)] bg-transparent px-1 py-0.5 text-center font-mono text-[11px] outline-none focus:border-[var(--accent)]"
+                />
+                <span className="text-[10px] text-[var(--text-muted)]">
+                  {t("detail.recDaysUnit")}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
         {task.dueAt && (
@@ -168,7 +277,7 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
                 className="accent-sky-400"
               />
               <Bell className="h-3 w-3" />
-              <span>系统通知提醒</span>
+              <span>{t("detail.reminder")}</span>
             </label>
 
             {task.reminder.enabled && (
@@ -180,7 +289,7 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
                   }
                   className="rounded border border-[var(--border-subtle)] bg-slate-900/80 px-1.5 py-0.5 text-[11px] text-slate-100 outline-none"
                 >
-                  {LEAD_OPTIONS.map((opt) => (
+                  {leadOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
@@ -189,10 +298,10 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
                 <button
                   type="button"
                   onClick={() => void snoozeTask(task.id, 10)}
-                  title="保持原截止时间不变，10 分钟后再次提醒"
+                  title={t("detail.snooze10Title")}
                   className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] text-[var(--accent)] hover:opacity-90"
                 >
-                  延后10分
+                  {t("detail.snooze10")}
                 </button>
               </div>
             )}
@@ -204,16 +313,16 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
       <div className="space-y-1">
         <div className="flex items-center justify-between">
           <span className="text-[11px] text-[var(--text-secondary)]">
-            关联链接 / 本地文件（可直接拖入文件）
+            {t("detail.linksHeader")}
           </span>
           <button
             type="button"
             onClick={() => void pickAndAttachFile(task.id)}
-            title="选择本地文件关联到此待办"
+            title={t("detail.pickFileTitle")}
             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-[var(--accent)] hover:bg-[var(--accent-soft)]"
           >
             <FolderPlus className="h-3 w-3" />
-            <span>选择文件</span>
+            <span>{t("detail.pickFile")}</span>
           </button>
         </div>
 
@@ -236,7 +345,7 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
               type="button"
               onClick={() => void deleteTaskLink(task.id, lnk.id)}
               className="rounded p-0.5 text-[var(--text-muted)] hover:text-rose-400"
-              title="移除关联"
+              title={t("detail.removeLink")}
             >
               <X className="h-3 w-3" />
             </button>
@@ -254,7 +363,7 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
                 void handleAddLink();
               }
             }}
-            placeholder="粘贴 https:// 链接或本地路径，按 Enter..."
+            placeholder={t("detail.linkPlaceholder")}
             className="min-w-0 flex-1 bg-transparent text-[11px] outline-none placeholder:text-[var(--text-muted)]"
           />
         </div>
@@ -262,7 +371,7 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
 
       {/* Subtasks */}
       <div className="space-y-1">
-        <div className="text-[11px] text-[var(--text-secondary)]">子任务</div>
+        <div className="text-[11px] text-[var(--text-secondary)]">{t("detail.subtasks")}</div>
         {task.subtasks.map((sub) => (
           <div
             key={sub.id}
@@ -290,7 +399,7 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
               type="button"
               onClick={() => void deleteSubtask(task.id, sub.id)}
               className="rounded p-0.5 text-[var(--text-muted)] hover:text-rose-400"
-              title="删除子任务"
+              title={t("detail.deleteSubtask")}
             >
               <X className="h-3 w-3" />
             </button>
@@ -308,7 +417,7 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
                 void handleAddSubtask();
               }
             }}
-            placeholder="添加子任务，按 Enter..."
+            placeholder={t("detail.subtaskPlaceholder")}
             className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-[var(--text-muted)]"
           />
         </div>
@@ -316,26 +425,39 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
 
       {/* Notes */}
       <div className="space-y-1">
-        <div className="text-[11px] text-[var(--text-secondary)]">备注</div>
+        <div className="text-[11px] text-[var(--text-secondary)]">{t("detail.notes")}</div>
         <textarea
           rows={2}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           onBlur={commitNotes}
-          placeholder="记录补充说明..."
+          placeholder={t("detail.notesPlaceholder")}
           className="thin-scroll w-full resize-y rounded-md border border-[var(--border-subtle)] bg-transparent px-2 py-1.5 text-xs leading-relaxed outline-none focus:border-[var(--accent)] placeholder:text-[var(--text-muted)]"
         />
       </div>
 
-      {/* Footer Delete */}
-      <div className="flex justify-end pt-0.5">
+      {/* Footer Actions */}
+      <div className="flex items-center justify-between pt-0.5">
+        {task.agentState ? (
+          <button
+            type="button"
+            onClick={() => void updateTask(task.id, { agentStateSet: true, agentState: "" })}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-amber-300 hover:bg-amber-500/15"
+          >
+            <Bot className="h-3 w-3" />
+            <span>{t("detail.clearAgentState")}</span>
+          </button>
+        ) : (
+          <span />
+        )}
+
         <button
           type="button"
           onClick={() => void deleteTask(task.id)}
           className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-rose-400 hover:bg-rose-500/15"
         >
           <Trash2 className="h-3 w-3" />
-          <span>删除任务</span>
+          <span>{t("detail.deleteTask")}</span>
         </button>
       </div>
     </div>

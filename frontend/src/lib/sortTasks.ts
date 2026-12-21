@@ -46,7 +46,10 @@ export function sortCompletedTasks(tasks: Task[]): Task[] {
   });
 }
 
-export function formatDueShort(iso?: string | null): { label: string; overdue: boolean } | null {
+export function formatDueShort(
+  iso?: string | null,
+  locale: "zh" | "en" = "zh",
+): { label: string; overdue: boolean } | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
@@ -60,9 +63,11 @@ export function formatDueShort(iso?: string | null): { label: string; overdue: b
   const startOfDue = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const dayDiff = Math.round((startOfDue - startOfToday) / 86_400_000);
 
-  if (dayDiff === 0) return { label: `今天 ${hh}:${mm}`, overdue };
-  if (dayDiff === 1) return { label: `明天 ${hh}:${mm}`, overdue };
-  if (dayDiff === -1) return { label: `昨天 ${hh}:${mm}`, overdue };
+  if (dayDiff === 0) return { label: `${locale === "en" ? "Today" : "今天"} ${hh}:${mm}`, overdue };
+  if (dayDiff === 1)
+    return { label: `${locale === "en" ? "Tomorrow" : "明天"} ${hh}:${mm}`, overdue };
+  if (dayDiff === -1)
+    return { label: `${locale === "en" ? "Yesterday" : "昨天"} ${hh}:${mm}`, overdue };
 
   const mo = String(d.getMonth() + 1).padStart(2, "0");
   const da = String(d.getDate()).padStart(2, "0");

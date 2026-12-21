@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell, CalendarClock, Plus, Sparkles, X } from "lucide-react";
+import { useT } from "../lib/i18n";
 import { parseMultiLinePaste, parseNaturalDate } from "../lib/naturalDate";
 import { fromLocalDateTimeInput, toLocalDateTimeInput } from "../lib/sortTasks";
 import { useAppStore } from "../store/useAppStore";
@@ -10,13 +11,14 @@ interface QuickAddBarProps {
 }
 
 const PRIORITY_CYCLE: Priority[] = ["medium", "high", "low"];
-const PRIORITY_META: Record<Priority, { label: string; dot: string }> = {
-  high: { label: "高优先级", dot: "bg-rose-500" },
-  medium: { label: "中优先级", dot: "bg-amber-400" },
-  low: { label: "低优先级", dot: "bg-slate-400" },
+const PRIORITY_DOT: Record<Priority, string> = {
+  high: "bg-rose-500",
+  medium: "bg-amber-400",
+  low: "bg-slate-400",
 };
 
 export function QuickAddBar({ listId }: QuickAddBarProps) {
+  const { t, locale } = useT();
   const createTask = useAppStore((s) => s.createTask);
   const batchCreateTasks = useAppStore((s) => s.batchCreateTasks);
   const focusTick = useAppStore((s) => s.quickAddFocusTick);
@@ -38,11 +40,18 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
 
   const nlpMatch = useMemo(() => {
     if (dueLocal) return null;
-    const parsed = parseNaturalDate(title);
+    const parsed = parseNaturalDate(title, new Date(), locale);
     if (!parsed) return null;
     if (ignoreNlpText === parsed.matchedText) return null;
     return parsed;
-  }, [title, dueLocal, ignoreNlpText]);
+  }, [title, dueLocal, ignoreNlpText, locale]);
+
+  const priorityLabel =
+    priority === "high"
+      ? t("priority.highFull")
+      : priority === "medium"
+        ? t("priority.mediumFull")
+        : t("priority.lowFull");
 
   const cyclePriority = () => {
     const idx = PRIORITY_CYCLE.indexOf(priority);
@@ -71,7 +80,7 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
 
     e.preventDefault();
     const inputs = lines.map((line) => {
-      const parsed = parseNaturalDate(line);
+      const parsed = parseNaturalDate(line, new Date(), locale);
       return {
         listId,
         title: parsed ? parsed.cleanTitle : line,
@@ -121,10 +130,10 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
         <button
           type="button"
           onClick={cyclePriority}
-          title={`${PRIORITY_META[priority].label}（点击切换）`}
+          title={t("quickAdd.priorityTitle", { label: priorityLabel })}
           className="flex h-5 w-5 shrink-0 items-center justify-center rounded hover:bg-[var(--panel-hover)]"
         >
-          <span className={`h-2.5 w-2.5 rounded-full ${PRIORITY_META[priority].dot}`} />
+          <span className={`h-2.5 w-2.5 rounded-full ${PRIORITY_DOT[priority]}`} />
         </button>
 
         <input
@@ -143,14 +152,14 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
               void submit();
             }
           }}
-          placeholder="记录待办（支持“明天9:30 开会”或多行粘贴）"
+          placeholder={t("quickAdd.placeholder")}
           className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--text-muted)]"
         />
 
         <button
           type="button"
           onClick={() => setShowSchedule((v) => !v)}
-          title="手动设置截止时间与提醒"
+          title={t("quickAdd.scheduleTitle")}
           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors ${
             dueLocal || showSchedule || nlpMatch
               ? "bg-[var(--accent-soft)] text-[var(--accent)]"
@@ -164,7 +173,7 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
           type="button"
           onClick={() => void submit()}
           disabled={!title.trim()}
-          title="添加任务"
+          title={t("quickAdd.addTitle")}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--accent)] text-white transition-opacity disabled:opacity-35"
         >
           <Plus className="h-3.5 w-3.5" />
@@ -176,16 +185,19 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
           <div className="flex min-w-0 items-center gap-1.5">
             <Sparkles className="h-3 w-3 shrink-0" />
             <span className="truncate">
-              自动定时：<strong>{nlpMatch.displayLabel}</strong>
+              {t("quickAdd.autoDue")}
+              <strong>{nlpMatch.displayLabel}</strong>
               {nlpMatch.cleanTitle !== title.trim() && (
-                <span className="ml-1 opacity-80">· 标题「{nlpMatch.cleanTitle}」</span>
+                <span className="ml-1 opacity-80">
+                  {t("quickAdd.autoTitle", { title: nlpMatch.cleanTitle })}
+                </span>
               )}
             </span>
           </div>
           <button
             type="button"
             onClick={() => setIgnoreNlpText(nlpMatch.matchedText)}
-            title="忽略时间识别，保留原文本"
+            title={t("quickAdd.ignoreNlp")}
             className="shrink-0 rounded p-0.5 hover:bg-black/15"
           >
             <X className="h-3 w-3" />
@@ -200,21 +212,21 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
             onClick={() => setQuickDue(30)}
             className="rounded bg-[var(--panel-hover)] px-1.5 py-0.5 hover:text-[var(--accent)]"
           >
-            30分钟后
+            {t("quickAdd.in30m")}
           </button>
           <button
             type="button"
             onClick={() => setQuickDue(undefined, "today18")}
             className="rounded bg-[var(--panel-hover)] px-1.5 py-0.5 hover:text-[var(--accent)]"
           >
-            今天 18:00
+            {t("quickAdd.today18")}
           </button>
           <button
             type="button"
             onClick={() => setQuickDue(undefined, "tomorrow9")}
             className="rounded bg-[var(--panel-hover)] px-1.5 py-0.5 hover:text-[var(--accent)]"
           >
-            明天 09:00
+            {t("quickAdd.tomorrow9")}
           </button>
           <input
             type="datetime-local"
@@ -228,10 +240,10 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
             className={`flex items-center gap-1 rounded px-1.5 py-0.5 ${
               remind ? "bg-[var(--accent-soft)] text-[var(--accent)]" : "text-[var(--text-muted)]"
             }`}
-            title="到点发送 Windows 通知"
+            title={t("quickAdd.remindTitle")}
           >
             <Bell className="h-3 w-3" />
-            <span>{remind ? "提醒开" : "不提醒"}</span>
+            <span>{remind ? t("quickAdd.remindOn") : t("quickAdd.remindOff")}</span>
           </button>
           {dueLocal && (
             <button
@@ -239,7 +251,7 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
               onClick={() => setDueLocal("")}
               className="text-[var(--text-muted)] hover:text-rose-400"
             >
-              清除
+              {t("common.clear")}
             </button>
           )}
         </div>

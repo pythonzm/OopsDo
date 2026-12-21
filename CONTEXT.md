@@ -37,8 +37,20 @@ An actionable item belonging to one List, carrying a title, completion state, Pr
 _Avoid_: Todo, item, entry, card
 
 **Task Link**:
-An attached `http`/`https` URL or local file/folder path linked to a Task for one-click opening via the Windows Shell.
+An attached `http`/`https` URL, allowlisted developer deep link (`vscode://`, `cursor://`, `windsurf://`, `jetbrains://`, `obsidian://`, `notion://`), or local file/folder path linked to a Task for one-click opening via the Windows Shell.
 _Avoid_: Attachment, shortcut, bookmark
+
+**Recurrence**:
+An optional repeating schedule (`daily`, `weekdays`, `weekly`, `monthly`, or custom `interval` days) on a Task; completing a recurring Task atomically spawns its next occurrence within the same Undo entry.
+_Avoid_: Repeat job, cron, template
+
+**Focus Session**:
+A drift-free Pomodoro countdown (work or break) optionally bound to a Task, displayed in the Focus Bar and live inside the retracted Edge Capsule, firing a Windows Toast and optional chime on completion.
+_Avoid_: Stopwatch, alarm clock
+
+**Agent State**:
+An optional live collaboration status (`working` or `needs_input`) and `AgentSource` set on a Task by an AI coding assistant via MCP; `needs_input` surfaces a desktop Toast notification and highlights the Task and Edge Capsule.
+_Avoid_: Bot flag, AI tag
 
 **Edge Capsule**:
 A collapsed Widget presentation that docks flush to the nearest left or right screen edge as a slim vertical pill and slides open an interactive preview on pointer hover.

@@ -1,15 +1,21 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"pintodo/internal/domain"
+	"pintodo/internal/license"
+	"pintodo/internal/mcp"
 	"pintodo/internal/platform"
 	"pintodo/internal/storage"
+	"pintodo/internal/syncer"
+	"pintodo/internal/updater"
 )
 
 type BootstrapState struct {
@@ -21,6 +27,10 @@ type BootstrapState struct {
 	HotkeyStatus     platform.HotkeyResult `json:"hotkeyStatus"`
 	CanUndo          bool                  `json:"canUndo"`
 	EdgeHidden       bool                  `json:"edgeHidden"`
+	License          license.Status        `json:"license"`
+	SyncState        SyncState             `json:"syncState"`
+	AppVersion       string                `json:"appVersion"`
+	UpdateInfo       *updater.UpdateInfo   `json:"updateInfo,omitempty"`
 }
 
 type UndoResponse struct {
@@ -51,6 +61,9 @@ func (a *App) Bootstrap() BootstrapState {
 	warn := a.warning
 	hk := a.hotkeyStatus
 	preview := a.edgePreview
+	lic := a.licenseStatus
+	ss := a.syncState
+	upd := a.updateInfo
 	a.mu.RUnlock()
 
 	sysDark := true
@@ -68,6 +81,10 @@ func (a *App) Bootstrap() BootstrapState {
 		HotkeyStatus:     hk,
 		CanUndo:          a.svc.CanUndo(),
 		EdgeHidden:       startHidden && !preview,
+		License:          lic,
+		SyncState:        ss,
+		AppVersion:       updater.CurrentVersion,
+		UpdateInfo:       upd,
 	}
 }
 
@@ -97,6 +114,9 @@ func (a *App) DismissWarning() {
 // --- Lists ---
 
 func (a *App) CreateList(name string) (domain.WorkspaceData, error) {
+	if !a.isPro() && len(a.svc.Snapshot().Lists) >= domain.FreeMaxLists {
+		return domain.WorkspaceData{}, a.requirePro("Unlimited lists")
+	}
 	if _, err := a.svc.CreateList(name); err != nil {
 		return domain.WorkspaceData{}, err
 	}
@@ -160,6 +180,11 @@ func (a *App) SetListSortMode(listID, mode string) (domain.WorkspaceData, error)
 // --- Tasks ---
 
 func (a *App) CreateTask(in domain.CreateTaskInput) (domain.WorkspaceData, error) {
+	if in.Recurrence != nil && in.Recurrence.IsActive() {
+		if err := a.requirePro("Recurring tasks"); err != nil {
+			return domain.WorkspaceData{}, err
+		}
+	}
 	if _, err := a.svc.CreateTask(in); err != nil {
 		return domain.WorkspaceData{}, err
 	}
@@ -239,6 +264,11 @@ func (a *App) PickAttachmentFile() (string, error) {
 }
 
 func (a *App) UpdateTask(taskID string, in domain.UpdateTaskInput) (domain.WorkspaceData, error) {
+	if in.RecurrenceSet && in.Recurrence != nil && in.Recurrence.IsActive() {
+		if err := a.requirePro("Recurring tasks"); err != nil {
+			return domain.WorkspaceData{}, err
+		}
+	}
 	if _, err := a.svc.UpdateTask(taskID, in); err != nil {
 		return domain.WorkspaceData{}, err
 	}
@@ -594,6 +624,26 @@ func (a *App) SetTheme(theme string) (domain.Settings, error) {
 	return cfg, nil
 }
 
+func (a *App) SetLanguage(lang string) (domain.Settings, error) {
+	lm := domain.LanguageMode(lang)
+	if !lm.Valid() {
+		return domain.Settings{}, fmt.Errorf("%w: %s", domain.ErrInvalidLanguage, lang)
+	}
+	cfg := a.InitialSettings()
+	cfg.Language = lm
+	eff := a.resolveLocale(lm)
+	if a.deps.Tray != nil {
+		a.deps.Tray.SetLocale(eff)
+	}
+	if a.deps.Notifier != nil {
+		a.deps.Notifier.SetLocale(eff)
+	}
+	if err := a.persistSettings(cfg); err != nil {
+		return domain.Settings{}, err
+	}
+	return cfg, nil
+}
+
 func (a *App) SetAutoStart(enabled bool) (domain.Settings, error) {
 	if a.deps.AutoStarter != nil {
 		if err := a.deps.AutoStarter.SetEnabled(enabled); err != nil {
@@ -738,12 +788,218 @@ func (a *App) SendTestToast() error {
 		}
 	}
 	if !found {
+		sampleTitle := "PinTodo 通知测试（点击可打开或稍后提醒）"
+		if a.resolveLocale(a.InitialSettings().Language) == "en" {
+			sampleTitle = "PinTodo test notification (click to open or snooze)"
+		}
 		sample = domain.Task{
 			ID:     "test-preview",
 			ListID: snap.ActiveListID,
-			Title:  "PinTodo 通知测试（点击可打开或稍后提醒）",
+			Title:  sampleTitle,
 			DueAt:  &due,
 		}
 	}
 	return a.deps.Notifier.NotifyTask(sample, a.svc.ListNameByID(sample.ListID))
+}
+
+// --- Focus Timer Notification ---
+
+func (a *App) NotifyFocusFinished(taskTitle, mode string) error {
+	if a.deps.Notifier == nil {
+		return nil
+	}
+	isEn := a.resolveLocale(a.InitialSettings().Language) == "en"
+	var title, body string
+	if mode == "break" {
+		if isEn {
+			title = "Break complete"
+			body = "Ready for the next focus session."
+		} else {
+			title = "休息结束"
+			body = "准备好开启下一轮专注了吗？"
+		}
+	} else {
+		trimmed := strings.TrimSpace(taskTitle)
+		if isEn {
+			title = "Focus session complete"
+			if trimmed != "" {
+				body = fmt.Sprintf("Finished focus block for: %s", trimmed)
+			} else {
+				body = "Take a short break!"
+			}
+		} else {
+			title = "专注计时完成"
+			if trimmed != "" {
+				body = fmt.Sprintf("已完成一轮专注：%s", trimmed)
+			} else {
+				body = "适当休息一下吧！"
+			}
+		}
+	}
+	return a.deps.Notifier.NotifyFocusFinished(title, body)
+}
+
+// --- One-Click MCP Client Installer ---
+
+func (a *App) DetectMCPClients() []mcp.ClientStatus {
+	return mcp.DetectClients(mcp.DefaultClientEnv())
+}
+
+func (a *App) InstallMCPClient(clientID string) (mcp.ClientStatus, error) {
+	if err := a.requirePro("One-click MCP setup"); err != nil {
+		return mcp.ClientStatus{}, err
+	}
+	return mcp.InstallClient(mcp.DefaultClientEnv(), mcp.ClientID(clientID))
+}
+
+func (a *App) UninstallMCPClient(clientID string) (mcp.ClientStatus, error) {
+	return mcp.UninstallClient(mcp.DefaultClientEnv(), mcp.ClientID(clientID))
+}
+
+func (a *App) GetMCPConfigSnippet() string {
+	return mcp.ConfigSnippet(mcp.DefaultClientEnv().ExePath)
+}
+
+// --- License Activation ---
+
+func (a *App) GetLicenseStatus() license.Status {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.licenseStatus
+}
+
+func (a *App) ActivateLicense(rawKey string) (license.Status, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+
+	st, err := a.verifier.Verify(ctx, rawKey)
+	if err != nil || !st.Active {
+		if err == nil {
+			err = fmt.Errorf("invalid license key")
+		}
+		return st, err
+	}
+
+	cfg := a.InitialSettings()
+	cfg.LicenseKey = strings.TrimSpace(rawKey)
+	if err := a.persistSettings(cfg); err != nil {
+		return st, err
+	}
+
+	a.mu.Lock()
+	a.licenseStatus = st
+	a.mu.Unlock()
+	a.emit(EventLicenseUpdated, st)
+	a.triggerSyncReset()
+	return st, nil
+}
+
+func (a *App) DeactivateLicense() (license.Status, error) {
+	cfg := a.InitialSettings()
+	cfg.LicenseKey = ""
+	if err := a.persistSettings(cfg); err != nil {
+		return license.FreeStatus(), err
+	}
+	st := license.FreeStatus()
+	a.mu.Lock()
+	a.licenseStatus = st
+	a.mu.Unlock()
+	a.emit(EventLicenseUpdated, st)
+	return st, nil
+}
+
+// --- WebDAV Cloud Sync ---
+
+func (a *App) SaveWebDAVConfig(dav domain.WebDAVConfig) (domain.Settings, error) {
+	if dav.Enabled {
+		if err := a.requirePro("WebDAV sync"); err != nil {
+			return domain.Settings{}, err
+		}
+	}
+	cfg := a.InitialSettings()
+	cfg.WebDAV = dav
+	if err := a.persistSettings(cfg); err != nil {
+		return domain.Settings{}, err
+	}
+	a.triggerSyncReset()
+	return a.InitialSettings(), nil
+}
+
+func (a *App) TestWebDAVConnection(dav domain.WebDAVConfig) (string, error) {
+	if err := a.requirePro("WebDAV sync"); err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return a.davClient.TestConnection(ctx, dav)
+}
+
+func (a *App) SyncWebDAVNow() (syncer.SyncResult, error) {
+	if err := a.requirePro("WebDAV sync"); err != nil {
+		return syncer.SyncResult{}, err
+	}
+	cfg := a.InitialSettings()
+	if strings.TrimSpace(cfg.WebDAV.Endpoint) == "" {
+		return syncer.SyncResult{}, fmt.Errorf("WebDAV endpoint is empty")
+	}
+
+	a.mu.Lock()
+	if a.syncState.Syncing {
+		a.mu.Unlock()
+		return syncer.SyncResult{}, fmt.Errorf("sync already in progress")
+	}
+	a.syncState.Syncing = true
+	a.syncState.LastError = ""
+	ssStart := a.syncState
+	a.mu.Unlock()
+	a.emit(EventSyncStatusUpdated, ssStart)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+
+	merged, res, err := a.davClient.Sync(ctx, cfg.WebDAV, a.svc.Snapshot(), time.Now())
+	if err != nil {
+		a.mu.Lock()
+		a.syncState.Syncing = false
+		a.syncState.LastError = err.Error()
+		ssErr := a.syncState
+		a.mu.Unlock()
+		a.emit(EventSyncStatusUpdated, ssErr)
+		return syncer.SyncResult{}, err
+	}
+
+	if res.MergedChanged {
+		a.svc.ReplaceWorkspace(merged)
+		_ = a.persistWorkspace()
+		a.scheduler.Reschedule()
+		a.emitWorkspace()
+	}
+
+	a.mu.Lock()
+	a.syncState.Syncing = false
+	a.syncState.LastSyncAt = res.SyncedAt.Format(time.RFC3339)
+	a.syncState.LastError = ""
+	ssDone := a.syncState
+	a.mu.Unlock()
+	a.emit(EventSyncStatusUpdated, ssDone)
+	return res, nil
+}
+
+// --- App Updates ---
+
+func (a *App) CheckForUpdates() (updater.UpdateInfo, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	info, err := a.updateCheck.Check(ctx, updater.CurrentVersion)
+	if err != nil {
+		return info, err
+	}
+	a.mu.Lock()
+	cp := info
+	a.updateInfo = &cp
+	a.mu.Unlock()
+	if info.HasUpdate {
+		a.emit(EventUpdateAvailable, info)
+	}
+	return info, nil
 }

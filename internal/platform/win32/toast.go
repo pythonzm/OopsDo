@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
@@ -26,11 +27,28 @@ import (
 const AppUserModelID = "PinTodo.DesktopWidget"
 
 type ToastNotifier struct {
-	aumid string
+	mu     sync.RWMutex
+	aumid  string
+	locale string
 }
 
 func NewToastNotifier() *ToastNotifier {
-	return &ToastNotifier{aumid: AppUserModelID}
+	return &ToastNotifier{aumid: AppUserModelID, locale: "zh"}
+}
+
+func (n *ToastNotifier) SetLocale(locale string) {
+	if locale != "en" {
+		locale = "zh"
+	}
+	n.mu.Lock()
+	n.locale = locale
+	n.mu.Unlock()
+}
+
+func (n *ToastNotifier) isEn() bool {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	return n.locale == "en"
 }
 
 // Init registers AUMID, Start Menu shortcut (.lnk with PKEY_AppUserModel_ID), and
@@ -59,13 +77,36 @@ func (n *ToastNotifier) Init() error {
 }
 
 func (n *ToastNotifier) NotifyTask(task domain.Task, listName string) error {
+	isEn := n.isEn()
 	dueText := ""
 	if task.DueAt != nil {
 		dueText = task.DueAt.Local().Format("01-02 15:04")
 	}
 	subLine := listName
+	if task.AgentState == domain.AgentStateNeedsInput {
+		badge := "[待确认]"
+		if isEn {
+			badge = "[Needs Input]"
+		}
+		if subLine != "" {
+			subLine = badge + " " + subLine
+		} else {
+			subLine = badge
+		}
+	}
 	if dueText != "" {
-		subLine = fmt.Sprintf("%s · 截止 %s", listName, dueText)
+		if isEn {
+			subLine = fmt.Sprintf("%s · Due %s", subLine, dueText)
+		} else {
+			subLine = fmt.Sprintf("%s · 截止 %s", subLine, dueText)
+		}
+	}
+
+	snoozeBtn := "稍后 10 分钟"
+	doneBtn := "标为完成"
+	if isEn {
+		snoozeBtn = "Snooze 10m"
+		doneBtn = "Mark Complete"
 	}
 
 	xmlPayload := fmt.Sprintf(
@@ -75,13 +116,15 @@ func (n *ToastNotifier) NotifyTask(task domain.Task, listName string) error {
 			`<text>%s</text>`+
 			`</binding></visual>`+
 			`<actions>`+
-			`<action content="稍后 10 分钟" activationType="protocol" arguments="%s" />`+
-			`<action content="标为完成" activationType="protocol" arguments="%s" />`+
+			`<action content="%s" activationType="protocol" arguments="%s" />`+
+			`<action content="%s" activationType="protocol" arguments="%s" />`+
 			`</actions></toast>`,
 		xmlEscape(fmt.Sprintf("%s://open?taskId=%s", platform.ProtocolScheme, task.ID)),
 		xmlEscape(task.Title),
 		xmlEscape(subLine),
+		xmlEscape(snoozeBtn),
 		xmlEscape(fmt.Sprintf("%s://snooze?taskId=%s&minutes=10", platform.ProtocolScheme, task.ID)),
+		xmlEscape(doneBtn),
 		xmlEscape(fmt.Sprintf("%s://complete?taskId=%s", platform.ProtocolScheme, task.ID)),
 	)
 	return dispatchToastXML(n.aumid, xmlPayload)
@@ -91,27 +134,75 @@ func (n *ToastNotifier) NotifyMissedSummary(tasks []domain.Task) error {
 	if len(tasks) == 0 {
 		return nil
 	}
+	isEn := n.isEn()
 	preview := make([]string, 0, 2)
 	for i := 0; i < len(tasks) && i < 2; i++ {
 		preview = append(preview, tasks[i].Title)
 	}
-	body := strings.Join(preview, "、")
+	sep := "、"
+	if isEn {
+		sep = ", "
+	}
+	body := strings.Join(preview, sep)
 	if len(tasks) > 2 {
-		body = fmt.Sprintf("%s 等 %d 项待办", body, len(tasks))
+		if isEn {
+			body = fmt.Sprintf("%s (+%d more)", body, len(tasks)-2)
+		} else {
+			body = fmt.Sprintf("%s 等 %d 项待办", body, len(tasks))
+		}
+	}
+
+	header := fmt.Sprintf("有 %d 条待办提醒已错过", len(tasks))
+	openBtn := "打开 PinTodo"
+	if isEn {
+		header = fmt.Sprintf("%d missed PinTodo reminder(s)", len(tasks))
+		openBtn = "Open PinTodo"
 	}
 
 	xmlPayload := fmt.Sprintf(
 		`<toast activationType="protocol" launch="%s">`+
 			`<visual><binding template="ToastGeneric">`+
-			`<text>有 %d 条待办提醒已错过</text>`+
+			`<text>%s</text>`+
 			`<text>%s</text>`+
 			`</binding></visual>`+
 			`<actions>`+
-			`<action content="打开 PinTodo" activationType="protocol" arguments="%s" />`+
+			`<action content="%s" activationType="protocol" arguments="%s" />`+
 			`</actions></toast>`,
 		xmlEscape(fmt.Sprintf("%s://open", platform.ProtocolScheme)),
-		len(tasks),
+		xmlEscape(header),
 		xmlEscape(body),
+		xmlEscape(openBtn),
+		xmlEscape(fmt.Sprintf("%s://open", platform.ProtocolScheme)),
+	)
+	return dispatchToastXML(n.aumid, xmlPayload)
+}
+
+func (n *ToastNotifier) NotifyFocusFinished(title, body string) error {
+	isEn := n.isEn()
+	if strings.TrimSpace(title) == "" {
+		if isEn {
+			title = "Focus session complete"
+		} else {
+			title = "专注计时已结束"
+		}
+	}
+	openBtn := "打开 PinTodo"
+	if isEn {
+		openBtn = "Open PinTodo"
+	}
+	xmlPayload := fmt.Sprintf(
+		`<toast activationType="protocol" launch="%s">`+
+			`<visual><binding template="ToastGeneric">`+
+			`<text>%s</text>`+
+			`<text>%s</text>`+
+			`</binding></visual>`+
+			`<actions>`+
+			`<action content="%s" activationType="protocol" arguments="%s" />`+
+			`</actions></toast>`,
+		xmlEscape(fmt.Sprintf("%s://open", platform.ProtocolScheme)),
+		xmlEscape(title),
+		xmlEscape(body),
+		xmlEscape(openBtn),
 		xmlEscape(fmt.Sprintf("%s://open", platform.ProtocolScheme)),
 	)
 	return dispatchToastXML(n.aumid, xmlPayload)

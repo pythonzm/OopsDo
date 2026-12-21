@@ -7,8 +7,10 @@ import {
   PinOff,
   Search,
   Settings as SettingsIcon,
+  Timer,
   Unlock,
 } from "lucide-react";
+import { useT } from "../lib/i18n";
 import { useAppStore } from "../store/useAppStore";
 
 interface HeaderBarProps {
@@ -17,6 +19,7 @@ interface HeaderBarProps {
 }
 
 export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
+  const { t } = useT();
   const settings = useAppStore((s) => s.settings);
   const edgeHidden = useAppStore((s) => s.edgeHidden);
   const togglePinMode = useAppStore((s) => s.togglePinMode);
@@ -27,6 +30,9 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
   const settingsOpen = useAppStore((s) => s.settingsOpen);
   const searchOpen = useAppStore((s) => s.searchOpen);
   const setSearchOpen = useAppStore((s) => s.setSearchOpen);
+  const focus = useAppStore((s) => s.focus);
+  const startFocus = useAppStore((s) => s.startFocus);
+  const stopFocus = useAppStore((s) => s.stopFocus);
   const hideToTray = useAppStore((s) => s.hideToTray);
 
   const isTopmost = settings.pinMode === "topmost";
@@ -44,7 +50,7 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
           className={`h-2 w-2 shrink-0 rounded-full transition-colors ${
             isTopmost ? "bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]" : "bg-emerald-400/80"
           }`}
-          title={isTopmost ? "始终置顶模式" : "桌面贴合模式"}
+          title={isTopmost ? t("header.pinTopmost") : t("header.pinDesktop")}
         />
         <span className="truncate text-[13px] font-semibold tracking-tight">
           {settings.collapsed ? activeListName : "PinTodo"}
@@ -59,15 +65,15 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
               e.stopPropagation();
               void undockEdge();
             }}
-            title="已开启贴边自动隐藏（点击取消贴边，或直接拖离屏幕边缘）"
+            title={t("header.edgeDockedTitle")}
             className="wails-no-drag rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400 hover:bg-emerald-500/30"
           >
-            贴边
+            {t("header.edgeDockedBadge")}
           </button>
         )}
         {isTopmost && (
           <span className="hidden rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-medium text-sky-400 sm:inline">
-            置顶
+            {t("header.pinTopmostBadge")}
           </span>
         )}
       </div>
@@ -77,27 +83,49 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
         onDoubleClick={(e) => e.stopPropagation()}
       >
         {showFullControls && (
-          <button
-            type="button"
-            onClick={() => {
-              setSettingsOpen(false);
-              setSearchOpen(!searchOpen);
-            }}
-            title="搜索过滤 (Ctrl+F)"
-            className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
-              searchOpen
-                ? "bg-[var(--accent-soft)] text-[var(--accent)]"
-                : "text-[var(--text-secondary)] hover:bg-[var(--panel-hover)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <Search className="h-3.5 w-3.5" />
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                if (focus.active) {
+                  stopFocus();
+                } else {
+                  setSettingsOpen(false);
+                  startFocus(null, "", 25, "work");
+                }
+              }}
+              title={focus.active ? t("header.focusActiveTitle") : t("header.focusTitle")}
+              className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                focus.active
+                  ? "bg-sky-500/20 text-sky-400 hover:bg-sky-500/30"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--panel-hover)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Timer className={`h-3.5 w-3.5 ${focus.running ? "animate-pulse" : ""}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsOpen(false);
+                setSearchOpen(!searchOpen);
+              }}
+              title={t("header.searchTitle")}
+              className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                searchOpen
+                  ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--panel-hover)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Search className="h-3.5 w-3.5" />
+            </button>
+          </>
         )}
 
         <button
           type="button"
           onClick={() => void togglePinMode()}
-          title={isTopmost ? "当前：始终置顶（点击切回桌面贴合）" : "当前：桌面贴合（点击切换始终置顶）"}
+          title={isTopmost ? t("header.pinToggleToDesktop") : t("header.pinToggleToTopmost")}
           className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
             isTopmost
               ? "bg-sky-500/20 text-sky-400 hover:bg-sky-500/30"
@@ -110,7 +138,7 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
         <button
           type="button"
           onClick={() => void togglePositionLock()}
-          title={settings.positionLocked ? "位置已锁定（点击解锁拖动与缩放）" : "锁定位置（防止误拖缩放）"}
+          title={settings.positionLocked ? t("header.lockUnlockTitle") : t("header.lockTitle")}
           className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
             settings.positionLocked
               ? "bg-amber-500/20 text-amber-400 hover:bg-amber-500/30"
@@ -129,10 +157,10 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
           onClick={() => void toggleCollapse()}
           title={
             settings.collapsed
-              ? "固定展开面板"
+              ? t("header.collapseExpand")
               : settings.collapseStyle === "capsule"
-                ? "折叠为边缘胶囊"
-                : "折叠成标题栏"
+                ? t("header.collapseCapsule")
+                : t("header.collapseBar")
           }
           className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--panel-hover)] hover:text-[var(--text-primary)]"
         >
@@ -147,7 +175,7 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
           <button
             type="button"
             onClick={() => setSettingsOpen(!settingsOpen)}
-            title="设置"
+            title={t("header.settings")}
             className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
               settingsOpen
                 ? "bg-[var(--accent-soft)] text-[var(--accent)]"
@@ -161,7 +189,7 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
         <button
           type="button"
           onClick={() => void hideToTray()}
-          title="隐藏到系统托盘"
+          title={t("header.hideToTray")}
           className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--panel-hover)] hover:text-[var(--text-primary)]"
         >
           <Minus className="h-3.5 w-3.5" />

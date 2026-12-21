@@ -59,10 +59,11 @@ func (NoopShellOpener) OpenLink(string) error { return nil }
 
 type NoopTray struct{}
 
-func (NoopTray) Start([]byte, TrayCallbacks) error  { return nil }
-func (NoopTray) UpdateState(domain.PinMode, bool)   {}
-func (NoopTray) Recreate()                          {}
-func (NoopTray) Stop()                              {}
+func (NoopTray) Start([]byte, TrayCallbacks) error { return nil }
+func (NoopTray) UpdateState(domain.PinMode, bool)  {}
+func (NoopTray) SetLocale(string)                  {}
+func (NoopTray) Recreate()                         {}
+func (NoopTray) Stop()                             {}
 
 type NoopHotkeys struct{}
 
@@ -77,6 +78,8 @@ func (NoopAutoStarter) Sync(bool) error       { return nil }
 
 type NoopNotifier struct{}
 
-func (NoopNotifier) Init() error                            { return nil }
-func (NoopNotifier) NotifyTask(domain.Task, string) error   { return nil }
-func (NoopNotifier) NotifyMissedSummary([]domain.Task) error { return nil }
+func (NoopNotifier) Init() error                              { return nil }
+func (NoopNotifier) SetLocale(string)                         {}
+func (NoopNotifier) NotifyTask(domain.Task, string) error     { return nil }
+func (NoopNotifier) NotifyMissedSummary([]domain.Task) error  { return nil }
+func (NoopNotifier) NotifyFocusFinished(string, string) error { return nil }

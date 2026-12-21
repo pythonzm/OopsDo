@@ -10,4 +10,7 @@ const (
 	EventEdgeHiddenChanged  = "ui:edge-hidden-changed"
 	EventSystemThemeChanged = "theme:system-changed"
 	EventWarning            = "app:warning"
+	EventLicenseUpdated     = "license:updated"
+	EventSyncStatusUpdated  = "sync:status-updated"
+	EventUpdateAvailable    = "app:update-available"
 )

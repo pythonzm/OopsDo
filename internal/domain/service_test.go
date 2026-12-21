@@ -264,3 +264,120 @@ func TestUndoAndBatchCreateAndLinksAndRescheduleOverdue(t *testing.T) {
 		t.Fatalf("expected undo to restore deleted link, got %+v err=%v", ws.Tasks, err)
 	}
 }
+
+func TestNextOccurrenceEdges(t *testing.T) {
+	loc := time.UTC
+
+	// Monthly end-of-month clamping: Jan 31 -> Feb 28 (non-leap 2026) and Feb 29 (leap 2028)
+	jan31 := time.Date(2026, 1, 31, 9, 30, 0, 0, loc)
+	got := NextOccurrence(jan31, RecurrenceRule{Type: RecurrenceMonthly}, jan31)
+	want := time.Date(2026, 2, 28, 9, 30, 0, 0, loc)
+	if !got.Equal(want) {
+		t.Fatalf("monthly Jan31 2026: got %v want %v", got, want)
+	}
+
+	jan31Leap := time.Date(2028, 1, 31, 9, 30, 0, 0, loc)
+	gotLeap := NextOccurrence(jan31Leap, RecurrenceRule{Type: RecurrenceMonthly}, jan31Leap)
+	wantLeap := time.Date(2028, 2, 29, 9, 30, 0, 0, loc)
+	if !gotLeap.Equal(wantLeap) {
+		t.Fatalf("monthly Jan31 2028 leap: got %v want %v", gotLeap, wantLeap)
+	}
+
+	// Weekdays: Friday -> Monday
+	fri := time.Date(2026, 12, 18, 10, 0, 0, 0, loc) // Friday
+	gotMon := NextOccurrence(fri, RecurrenceRule{Type: RecurrenceWeekdays}, fri)
+	wantMon := time.Date(2026, 12, 21, 10, 0, 0, 0, loc) // Monday
+	if !gotMon.Equal(wantMon) {
+		t.Fatalf("weekdays Fri->Mon: got %v (%s) want %v", gotMon, gotMon.Weekday(), wantMon)
+	}
+
+	// Overdue catch-up: base 10 days ago with daily recurrence advances strictly past now
+	old := time.Date(2026, 12, 1, 14, 0, 0, 0, loc)
+	now := time.Date(2026, 12, 18, 15, 0, 0, 0, loc)
+	gotCatchUp := NextOccurrence(old, RecurrenceRule{Type: RecurrenceDaily}, now)
+	wantCatchUp := time.Date(2026, 12, 19, 14, 0, 0, 0, loc)
+	if !gotCatchUp.Equal(wantCatchUp) {
+		t.Fatalf("daily catch-up: got %v want %v", gotCatchUp, wantCatchUp)
+	}
+
+	// Custom interval days
+	gotInt := NextOccurrence(fri, RecurrenceRule{Type: RecurrenceInterval, IntervalDays: 3}, fri)
+	wantInt := time.Date(2026, 12, 21, 10, 0, 0, 0, loc)
+	if !gotInt.Equal(wantInt) {
+		t.Fatalf("interval 3d: got %v want %v", gotInt, wantInt)
+	}
+}
+
+func TestCompleteRecurringTaskSpawnsNextAndUndoRollsBackBoth(t *testing.T) {
+	now := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	svc := NewService(nil, func() time.Time { return now })
+	listID := svc.Snapshot().ActiveListID
+
+	due := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	task, err := svc.CreateTask(CreateTaskInput{
+		ListID:          listID,
+		Title:           "每日站会",
+		Priority:        PriorityHigh,
+		Notes:           "同步进度",
+		DueAt:           &due,
+		Recurrence:      &RecurrenceRule{Type: RecurrenceWeekdays},
+		ReminderEnabled: true,
+		LeadMinutes:     15,
+		AgentState:      AgentStateNeedsInput,
+		AgentSource:     "Claude Code",
+	})
+	if err != nil {
+		t.Fatalf("CreateTask failed: %v", err)
+	}
+	task, _ = svc.AddSubtask(task.ID, "更新看板")
+	task, _ = svc.ToggleSubtask(task.ID, task.Subtasks[0].ID, true)
+	task, _ = svc.AddTaskLink(task.ID, "Repo", "vscode://file/C:/repo/main.go")
+
+	done, err := svc.SetTaskCompleted(task.ID, true)
+	if err != nil {
+		t.Fatalf("SetTaskCompleted failed: %v", err)
+	}
+	if !done.Completed || done.AgentState != AgentStateNone {
+		t.Fatalf("expected completed task with cleared agent state, got %+v", done)
+	}
+
+	view, _ := svc.GetListView(listID)
+	if len(view.Completed) != 1 || len(view.Active) != 1 {
+		t.Fatalf("expected 1 completed and 1 spawned active task, got comp=%d act=%d", len(view.Completed), len(view.Active))
+	}
+	next := view.Active[0]
+	if next.ID == task.ID {
+		t.Fatalf("spawned task must have a new ID")
+	}
+	wantDue := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC) // Friday -> Monday
+	if next.DueAt == nil || !next.DueAt.Equal(wantDue) {
+		t.Fatalf("expected next due %v, got %v", wantDue, next.DueAt)
+	}
+	if !next.Reminder.Enabled || next.Reminder.RemindAt == nil || !next.Reminder.RemindAt.Equal(wantDue.Add(-15*time.Minute)) {
+		t.Fatalf("expected reminder recalculated on next occurrence, got %+v", next.Reminder)
+	}
+	if len(next.Subtasks) != 1 || next.Subtasks[0].Completed {
+		t.Fatalf("expected subtask reset to unchecked on next occurrence, got %+v", next.Subtasks)
+	}
+	if len(next.Links) != 1 || next.Links[0].Target != "vscode://file/C:/repo/main.go" {
+		t.Fatalf("expected links carried over, got %+v", next.Links)
+	}
+
+	// Single Undo must roll back BOTH the completion and the spawned next occurrence.
+	ws, _, err := svc.Undo()
+	if err != nil {
+		t.Fatalf("Undo failed: %v", err)
+	}
+	if len(ws.Tasks) != 1 || ws.Tasks[0].ID != task.ID || ws.Tasks[0].Completed {
+		t.Fatalf("expected single undo to restore original incomplete task only, got %+v", ws.Tasks)
+	}
+}
+
+func TestDeriveLinkLabelForDeveloperURIs(t *testing.T) {
+	if got := deriveLinkLabel("vscode://file/C:/dev/todo/main.go:42"); got != "vscode: main.go:42" {
+		t.Fatalf("unexpected vscode label: %q", got)
+	}
+	if got := deriveLinkLabel("obsidian://open?vault=Notes&file=Roadmap"); got != "obsidian: Roadmap" {
+		t.Fatalf("unexpected obsidian label: %q", got)
+	}
+}

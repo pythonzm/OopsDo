@@ -51,6 +51,10 @@ func notifyPrimaryReload() {
 	_ = win32.ForwardToPrimaryInstance(platform.IPCAction{Action: "reload"})
 }
 
+func notifyPrimaryAgentTask(taskID string) {
+	_ = win32.ForwardToPrimaryInstance(platform.IPCAction{Action: "agent_notify", TaskID: taskID})
+}
+
 func buildPlatformDeps(iconICO []byte) app.Deps {
 	return app.Deps{
 		Window:      win32.NewWindow(),

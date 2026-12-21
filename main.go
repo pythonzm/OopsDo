@@ -114,6 +114,7 @@ func runMCPMode() {
 	dataPath := storage.ResolveDataPath(cfg, appDir)
 
 	srv := mcp.NewServer(dataPath, st, nil, notifyPrimaryReload)
+	srv.SetAgentNotifyHandler(notifyPrimaryAgentTask)
 	if err := srv.Serve(os.Stdin, os.Stdout); err != nil {
 		log.Fatalf("mcp server error: %v", err)
 	}

@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
 import { Search, X } from "lucide-react";
+import { useT } from "../lib/i18n";
 import { useAppStore } from "../store/useAppStore";
 
 export function SearchBar() {
+  const { t } = useT();
   const searchQuery = useAppStore((s) => s.searchQuery);
   const searchAllLists = useAppStore((s) => s.searchAllLists);
   const setSearchQuery = useAppStore((s) => s.setSearchQuery);
@@ -27,25 +29,25 @@ export function SearchBar() {
             setSearchOpen(false);
           }
         }}
-        placeholder="搜索标题、备注、子任务或链接..."
+        placeholder={t("search.placeholder")}
         className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-[var(--text-muted)]"
       />
       <button
         type="button"
         onClick={() => setSearchAllLists(!searchAllLists)}
-        title={searchAllLists ? "当前搜索全部列表" : "当前仅搜索本列表"}
+        title={searchAllLists ? t("search.allListsTitle") : t("search.currentListTitle")}
         className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] transition-colors ${
           searchAllLists
             ? "bg-[var(--accent-soft)] text-[var(--accent)]"
             : "bg-[var(--panel-hover)] text-[var(--text-secondary)]"
         }`}
       >
-        {searchAllLists ? "全部列表" : "当前列表"}
+        {searchAllLists ? t("search.allLists") : t("search.currentList")}
       </button>
       <button
         type="button"
         onClick={() => setSearchOpen(false)}
-        title="关闭搜索 (Esc)"
+        title={t("search.closeTitle")}
         className="rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--panel-hover)] hover:text-[var(--text-primary)]"
       >
         <X className="h-3.5 w-3.5" />
