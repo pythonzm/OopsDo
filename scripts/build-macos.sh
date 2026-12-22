@@ -18,13 +18,13 @@ LDFLAGS="-w -s -X pintodo/internal/updater.CurrentVersion=${VERSION}"
 echo "==> 1/4 Building macOS arm64 binary..."
 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 \
   CGO_CFLAGS="-mmacosx-version-min=12.0" \
-  CGO_LDFLAGS="-mmacosx-version-min=12.0" \
+  CGO_LDFLAGS="-mmacosx-version-min=12.0 -framework UniformTypeIdentifiers" \
   go build -tags desktop,production -ldflags "${LDFLAGS}" -o "${OUT_DIR}/PinTodo-arm64" .
 
 echo "==> 2/4 Building macOS amd64 binary..."
 CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 \
   CGO_CFLAGS="-mmacosx-version-min=12.0" \
-  CGO_LDFLAGS="-mmacosx-version-min=12.0" \
+  CGO_LDFLAGS="-mmacosx-version-min=12.0 -framework UniformTypeIdentifiers" \
   go build -tags desktop,production -ldflags "${LDFLAGS}" -o "${OUT_DIR}/PinTodo-amd64" .
 
 echo "==> 3/4 Creating Universal Binary, AppIcon.icns, and .app bundle..."

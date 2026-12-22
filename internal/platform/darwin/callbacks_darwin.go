@@ -4,7 +4,7 @@ package darwin
 
 /*
 #cgo CFLAGS: -x objective-c -fobjc-arc
-#cgo LDFLAGS: -framework Cocoa -framework Carbon -framework CoreGraphics
+#cgo LDFLAGS: -framework Cocoa -framework Carbon -framework CoreGraphics -framework UniformTypeIdentifiers
 #include "bridge_darwin.h"
 */
 import "C"
