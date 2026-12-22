@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"pintodo/internal/storage"
@@ -247,7 +248,11 @@ func UninstallClient(env ClientEnv, id ClientID) (ClientStatus, error) {
 
 func ConfigSnippet(exePath string) string {
 	if strings.TrimSpace(exePath) == "" {
-		exePath = `C:\Apps\PinTodo\PinTodo.exe`
+		if runtime.GOOS == "darwin" {
+			exePath = "/Applications/PinTodo.app/Contents/MacOS/PinTodo"
+		} else {
+			exePath = `C:\Apps\PinTodo\PinTodo.exe`
+		}
 	}
 	doc := map[string]any{
 		"mcpServers": map[string]any{

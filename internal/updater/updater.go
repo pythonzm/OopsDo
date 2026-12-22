@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -82,17 +83,18 @@ func (c *Checker) Check(ctx context.Context, currentVer string) (UpdateInfo, err
 		return info, err
 	}
 
+	type releaseAsset struct {
+		Name               string `json:"name"`
+		BrowserDownloadURL string `json:"browser_download_url"`
+	}
 	var rel struct {
-		TagName     string `json:"tag_name"`
-		HTMLURL     string `json:"html_url"`
-		Body        string `json:"body"`
-		PublishedAt string `json:"published_at"`
-		Draft       bool   `json:"draft"`
-		Prerelease  bool   `json:"prerelease"`
-		Assets      []struct {
-			Name               string `json:"name"`
-			BrowserDownloadURL string `json:"browser_download_url"`
-		} `json:"assets"`
+		TagName     string         `json:"tag_name"`
+		HTMLURL     string         `json:"html_url"`
+		Body        string         `json:"body"`
+		PublishedAt string         `json:"published_at"`
+		Draft       bool           `json:"draft"`
+		Prerelease  bool           `json:"prerelease"`
+		Assets      []releaseAsset `json:"assets"`
 	}
 	if err := json.Unmarshal(body, &rel); err != nil {
 		return info, fmt.Errorf("decode release json: %w", err)
@@ -104,15 +106,11 @@ func (c *Checker) Check(ctx context.Context, currentVer string) (UpdateInfo, err
 	info.ReleaseNotes = strings.TrimSpace(rel.Body)
 	info.PublishedAt = rel.PublishedAt
 
-	for _, a := range rel.Assets {
-		lower := strings.ToLower(a.Name)
-		if strings.HasSuffix(lower, ".msix") || strings.HasSuffix(lower, ".exe") {
-			info.DownloadURL = a.BrowserDownloadURL
-			if strings.HasSuffix(lower, ".msix") {
-				break
-			}
-		}
+	pairs := make([]assetEntry, len(rel.Assets))
+	for i, a := range rel.Assets {
+		pairs[i] = assetEntry{Name: a.Name, URL: a.BrowserDownloadURL}
 	}
+	info.DownloadURL = selectAssetURL(pairs, runtime.GOOS, runtime.GOARCH)
 	if info.DownloadURL == "" {
 		info.DownloadURL = rel.HTMLURL
 	}
@@ -121,6 +119,58 @@ func (c *Checker) Check(ctx context.Context, currentVer string) (UpdateInfo, err
 		info.HasUpdate = true
 	}
 	return info, nil
+}
+
+type assetEntry struct {
+	Name string
+	URL  string
+}
+
+func selectAssetURL(assets []assetEntry, goos, goarch string) string {
+	bestScore := 0
+	bestURL := ""
+	for _, a := range assets {
+		score := scoreAsset(strings.ToLower(a.Name), goos, goarch)
+		if score > bestScore {
+			bestScore = score
+			bestURL = a.URL
+		}
+	}
+	return bestURL
+}
+
+func scoreAsset(name, goos, goarch string) int {
+	switch goos {
+	case "darwin":
+		if strings.HasSuffix(name, ".dmg") {
+			if strings.Contains(name, "universal") || strings.Contains(name, goarch) {
+				return 100
+			}
+			return 80
+		}
+		if strings.HasSuffix(name, ".zip") && (strings.Contains(name, "darwin") || strings.Contains(name, "mac")) {
+			return 60
+		}
+		return 0
+	case "windows":
+		isArm := strings.Contains(name, "arm64")
+		wantArm := goarch == "arm64"
+		if strings.HasSuffix(name, ".msix") {
+			if wantArm == isArm {
+				return 100
+			}
+			return 20
+		}
+		if strings.HasSuffix(name, ".exe") {
+			if wantArm == isArm {
+				return 80
+			}
+			return 10
+		}
+		return 0
+	default:
+		return 0
+	}
 }
 
 func normalizeVer(v string) string {

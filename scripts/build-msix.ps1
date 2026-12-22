@@ -2,6 +2,9 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Version,
 
+    [ValidateSet("x64", "arm64")]
+    [string]$Arch = "x64",
+
     [string]$ExePath = "build\bin\PinTodo.exe",
     [string]$IdentityName = "PinTodo.DesktopWidget",
     [string]$Publisher = "CN=PinTodo",
@@ -21,7 +24,7 @@ if (-not (Test-Path $ExePath)) {
     throw "Executable not found: $ExePath"
 }
 
-$staging = Join-Path $OutDir "staging"
+$staging = Join-Path $OutDir "staging-$Arch"
 $assetsDir = Join-Path $staging "Assets"
 if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
 New-Item -ItemType Directory -Force -Path $assetsDir | Out-Null
@@ -57,7 +60,8 @@ $manifest = $manifestTmpl `
     -replace "__MSIX_IDENTITY_NAME__", $IdentityName `
     -replace "__MSIX_PUBLISHER__", $Publisher `
     -replace "__MSIX_PUBLISHER_DISPLAY__", $PublisherDisplay `
-    -replace "__MSIX_VERSION__", $msixVersion
+    -replace "__MSIX_VERSION__", $msixVersion `
+    -replace "__MSIX_ARCH__", $Arch
 
 $manifestPath = Join-Path $staging "AppxManifest.xml"
 [System.IO.File]::WriteAllText($manifestPath, $manifest, [System.Text.UTF8Encoding]::new($false))
@@ -70,10 +74,10 @@ if (-not $sdkBins) {
 }
 $makeappx = $sdkBins[0].FullName
 
-$outMsix = Join-Path $OutDir "PinTodo-$cleanVer-x64.msix"
+$outMsix = Join-Path $OutDir "PinTodo-$cleanVer-$Arch.msix"
 if (Test-Path $outMsix) { Remove-Item -Force $outMsix }
 
-Write-Host "==> Packing MSIX with $makeappx..."
+Write-Host "==> Packing MSIX ($Arch) with $makeappx..."
 & $makeappx pack /d $staging /p $outMsix /o
 if ($LASTEXITCODE -ne 0) {
     throw "makeappx pack failed with exit code $LASTEXITCODE"

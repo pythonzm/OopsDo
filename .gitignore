@@ -1,4 +1,6 @@
 build/bin/
+build/msix/
+build/darwin/
 frontend/node_modules/
 frontend/dist/
 *.exe

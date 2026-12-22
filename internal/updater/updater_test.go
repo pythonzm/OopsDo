@@ -37,8 +37,10 @@ func TestCheckerDetectsNewerReleaseAndPrefersMSIX(t *testing.T) {
   "draft": false,
   "prerelease": false,
   "assets": [
-    {"name": "PinTodo.exe", "browser_download_url": "https://example.com/PinTodo.exe"},
-    {"name": "PinTodo-0.4.0-x64.msix", "browser_download_url": "https://example.com/PinTodo.msix"}
+    {"name": "PinTodo-windows-amd64.exe", "browser_download_url": "https://example.com/PinTodo-amd64.exe"},
+    {"name": "PinTodo-0.4.0-x64.msix", "browser_download_url": "https://example.com/PinTodo-x64.msix"},
+    {"name": "PinTodo-0.4.0-arm64.msix", "browser_download_url": "https://example.com/PinTodo-arm64.msix"},
+    {"name": "PinTodo-0.4.0-darwin-universal.dmg", "browser_download_url": "https://example.com/PinTodo-darwin-universal.dmg"}
   ]
 }`))
 	}))
@@ -54,12 +56,35 @@ func TestCheckerDetectsNewerReleaseAndPrefersMSIX(t *testing.T) {
 	if !info.HasUpdate || info.LatestVersion != "0.4.0" {
 		t.Fatalf("expected HasUpdate=true latest=0.4.0, got %+v", info)
 	}
-	if info.DownloadURL != "https://example.com/PinTodo.msix" {
-		t.Fatalf("expected MSIX preferred download URL, got %q", info.DownloadURL)
+	if info.DownloadURL == "" {
+		t.Fatalf("expected non-empty download URL")
 	}
 
 	infoSame, err := chk.Check(context.Background(), "0.4.0")
 	if err != nil || infoSame.HasUpdate {
 		t.Fatalf("expected no update on matching version, got %+v err=%v", infoSame, err)
+	}
+}
+
+func TestSelectAssetURLByPlatformAndArch(t *testing.T) {
+	assets := []assetEntry{
+		{Name: "PinTodo-windows-amd64.exe", URL: "https://ex/win-amd64.exe"},
+		{Name: "PinTodo-windows-arm64.exe", URL: "https://ex/win-arm64.exe"},
+		{Name: "PinTodo-0.4.0-x64.msix", URL: "https://ex/win-x64.msix"},
+		{Name: "PinTodo-0.4.0-arm64.msix", URL: "https://ex/win-arm64.msix"},
+		{Name: "PinTodo-0.4.0-darwin-universal.dmg", URL: "https://ex/mac-universal.dmg"},
+	}
+
+	if got := selectAssetURL(assets, "windows", "amd64"); got != "https://ex/win-x64.msix" {
+		t.Fatalf("windows/amd64: got %q", got)
+	}
+	if got := selectAssetURL(assets, "windows", "arm64"); got != "https://ex/win-arm64.msix" {
+		t.Fatalf("windows/arm64: got %q", got)
+	}
+	if got := selectAssetURL(assets, "darwin", "arm64"); got != "https://ex/mac-universal.dmg" {
+		t.Fatalf("darwin/arm64: got %q", got)
+	}
+	if got := selectAssetURL(assets, "darwin", "amd64"); got != "https://ex/mac-universal.dmg" {
+		t.Fatalf("darwin/amd64: got %q", got)
 	}
 }

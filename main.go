@@ -8,6 +8,7 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 
 	"pintodo/internal/app"
@@ -22,6 +23,9 @@ var assets embed.FS
 
 //go:embed build/windows/icon.ico
 var trayIconICO []byte
+
+//go:embed build/appicon.png
+var appIconPNG []byte
 
 func main() {
 	// Stdio MCP server mode: `PinTodo.exe --mcp` (no GUI / WebView2 init).
@@ -41,7 +45,7 @@ func main() {
 	}
 	defer ipcCleanup()
 
-	application := app.New(buildPlatformDeps(trayIconICO))
+	application := app.New(buildPlatformDeps(trayIconICO, appIconPNG))
 	if hasCLIAction {
 		application.QueueIPCAction(cliAction)
 	}
@@ -97,6 +101,27 @@ func main() {
 			WindowIsTranslucent:  true,
 			DisableWindowIcon:    true,
 			Theme:                windows.SystemDefault,
+		},
+		Mac: &mac.Options{
+			TitleBar: &mac.TitleBar{
+				TitlebarAppearsTransparent: true,
+				HideTitle:                  true,
+				HideTitleBar:               true,
+				FullSizeContent:            true,
+			},
+			Appearance:           mac.DefaultAppearance,
+			WebviewIsTransparent: true,
+			WindowIsTranslucent:  true,
+			About: &mac.AboutInfo{
+				Title:   "PinTodo",
+				Message: "Lightweight Desktop Todo Widget & AI Agent HUD",
+				Icon:    appIconPNG,
+			},
+			OnUrlOpen: func(rawURL string) {
+				if act, ok := platform.ParseToastURI(rawURL); ok {
+					application.QueueIPCAction(act)
+				}
+			},
 		},
 	})
 	if err != nil {

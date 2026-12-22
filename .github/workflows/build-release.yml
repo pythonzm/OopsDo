@@ -1,4 +1,4 @@
-name: Build & Release PinTodo (Windows)
+name: Build & Release PinTodo (Windows & macOS)
 
 on:
   push:
@@ -42,25 +42,31 @@ jobs:
           go mod tidy
           go test -v ./internal/...
 
-      - name: Embed Windows Icon & Manifest (.syso)
+      - name: Embed Windows Icons & Manifests (.syso for amd64 & arm64)
         run: |
-          go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64
+          go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64,arm64
 
-      - name: Resolve Version & Build PinTodo.exe
+      - name: Resolve Version & Build PinTodo (Windows amd64 & arm64)
         run: |
-          $ver = "0.2.0"
+          $ver = "0.2.5"
           if ($env:GITHUB_REF -like "refs/tags/v*") {
             $ver = $env:GITHUB_REF.Substring("refs/tags/v".Length)
           }
           "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
 
           $ldflags = "-w -s -H windowsgui -X pintodo/internal/updater.CurrentVersion=$ver"
-
           New-Item -ItemType Directory -Force -Path build/bin | Out-Null
-          go build -tags desktop,production -ldflags $ldflags -o build/bin/PinTodo.exe .
-          Get-Item build/bin/PinTodo.exe | Select-Object Name, Length
 
-      - name: Pack Unsigned MSIX (for Microsoft Store Submission)
+          $env:GOOS = "windows"
+          $env:GOARCH = "amd64"
+          go build -tags desktop,production -ldflags $ldflags -o build/bin/PinTodo-windows-amd64.exe .
+
+          $env:GOARCH = "arm64"
+          go build -tags desktop,production -ldflags $ldflags -o build/bin/PinTodo-windows-arm64.exe .
+
+          Get-Item build/bin/PinTodo-windows-*.exe | Select-Object Name, Length
+
+      - name: Pack Unsigned MSIX (x64 & arm64)
         env:
           MSIX_IDENTITY: ${{ vars.MSIX_IDENTITY_NAME }}
           MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
@@ -69,22 +75,82 @@ jobs:
           $idName = if ($env:MSIX_IDENTITY) { $env:MSIX_IDENTITY } else { "PinTodo.DesktopWidget" }
           $pub    = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { "CN=PinTodo" }
           $pubDis = if ($env:MSIX_PUBLISHER_DISPLAY) { $env:MSIX_PUBLISHER_DISPLAY } else { "PinTodo" }
-          .\scripts\build-msix.ps1 -Version $env:APP_VERSION -IdentityName $idName -Publisher $pub -PublisherDisplay $pubDis
+          .\scripts\build-msix.ps1 -Version $env:APP_VERSION -Arch x64   -ExePath build\bin\PinTodo-windows-amd64.exe -IdentityName $idName -Publisher $pub -PublisherDisplay $pubDis
+          .\scripts\build-msix.ps1 -Version $env:APP_VERSION -Arch arm64 -ExePath build\bin\PinTodo-windows-arm64.exe -IdentityName $idName -Publisher $pub -PublisherDisplay $pubDis
 
-      - name: Upload Windows Artifacts (EXE + MSIX)
+      - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: PinTodo-windows-amd64
+          name: PinTodo-windows
           path: |
-            build/bin/PinTodo.exe
+            build/bin/PinTodo-windows-amd64.exe
+            build/bin/PinTodo-windows-arm64.exe
             build/msix/*.msix
           if-no-files-found: error
 
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Install, Test & Build Frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run test:nlp
+          npm run build
+
+      - name: Tidy Go Modules & Run Unit Tests
+        run: |
+          go mod tidy
+          go test -v ./internal/...
+
+      - name: Build macOS Universal App & DMG
+        run: |
+          VER="0.2.5"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF#refs/tags/v}"
+          fi
+          bash scripts/build-macos.sh "${VER}"
+
+      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PinTodo-macos
+          path: build/darwin/*.dmg
+          if-no-files-found: error
+
+  release:
+    needs: [build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List Release Assets
+        run: ls -lh release-assets
+
       - name: Publish GitHub Release on Tag
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            build/bin/PinTodo.exe
-            build/msix/*.msix
+          files: release-assets/*
           generate_release_notes: true

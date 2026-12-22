@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package main
 
@@ -17,7 +17,7 @@ func notifyPrimaryReload() {}
 
 func notifyPrimaryAgentTask(string) {}
 
-func buildPlatformDeps(iconICO []byte) app.Deps {
+func buildPlatformDeps(iconICO []byte, _ []byte) app.Deps {
 	return app.Deps{
 		Window:      &platform.NoopWindow{},
 		Tray:        platform.NoopTray{},

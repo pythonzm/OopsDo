@@ -1,9 +1,9 @@
 # PinTodo
 
-**Windows 11 原生质感桌面待办 + 专注胶囊 + AI 编程 Agent 桌面 HUD**  
-*A lightweight, native-feeling Windows 11 desktop todo widget, edge focus capsule, and AI coding agent HUD (MCP).*
+**Windows 11 & macOS 原生质感桌面待办 + 专注胶囊 + AI 编程 Agent 桌面 HUD**  
+*A lightweight, native-feeling Windows 11 & macOS desktop todo widget, edge focus capsule, and AI coding agent HUD (MCP).*
 
-单二进制 Go + Wails v2 构建（无 Electron 内存开销），支持**中英双语**、**桌面贴合**（适配 Win11 24H2/25H2，`Win+D` 不隐藏）与**始终置顶**一键切换、**贴边胶囊自动隐藏**、**重复任务**、**胶囊专注番茄钟**、**一键接入 Claude Code / Cursor / Windsurf / Claude Desktop MCP** 以及 **IDE 协议直达**。
+Go + Wails v2 原生轻量构建（无 Electron 内存开销），支持 **Windows 11（x64 / ARM64）** 与 **macOS（Apple Silicon + Intel 通用包）**，提供**中英双语**、**桌面贴合**与**始终置顶**一键切换、**贴边胶囊自动隐藏**、**重复任务**、**胶囊专注番茄钟**、**WebDAV 多端云同步**、**一键接入 Claude Code / Cursor / Windsurf / Claude Desktop MCP** 以及 **IDE 协议直达**。
 
 ---
 
@@ -55,20 +55,29 @@
 
 全部功能均免费开放使用，无需激活码。
 
-### GitHub Actions 自动构建（EXE + MSIX）
-推送 `v*` 标签或手动触发 workflow 后，会在 `windows-latest` 自动运行前端构建、Go 单元测试并产出 `PinTodo.exe` 与 `.msix` 安装包，同时创建 GitHub Release。
+### GitHub Actions 多平台自动构建
+推送 `v*` 标签或手动触发 workflow 后，会自动在 `windows-latest` 与 `macos-latest` 并行构建并发布统一 GitHub Release，包含：
+- **Windows x64**：`PinTodo-windows-amd64.exe`、`PinTodo-<ver>-x64.msix`
+- **Windows ARM64**：`PinTodo-windows-arm64.exe`、`PinTodo-<ver>-arm64.msix`
+- **macOS Universal（Apple Silicon + Intel）**：`PinTodo-<ver>-darwin-universal.dmg`
+  > 未签名的 macOS 应用首次打开若提示无法验证开发者，可右键 → 打开，或运行 `xattr -cr /Applications/PinTodo.app`。
 
-可在仓库 Variables 中按需配置商店标识：
-- `vars.MSIX_IDENTITY_NAME` / `vars.MSIX_PUBLISHER` / `vars.MSIX_PUBLISHER_DISPLAY`：Microsoft Partner Center 分配的商店标识
+### 本地构建
 
-### 本地 Windows PowerShell 构建
-
+**Windows PowerShell：**
 ```powershell
 npm --prefix frontend install
 go mod tidy
 .\scripts\build.ps1
-# 可选：本地打包 MSIX
-.\scripts\build-msix.ps1 -Version 0.2.4
+# 可选：本地打包 MSIX（x64 / arm64）
+.\scripts\build-msix.ps1 -Version 0.2.5 -Arch x64
+```
+
+**macOS：**
+```bash
+npm --prefix frontend ci && npm --prefix frontend run build
+go mod tidy
+bash scripts/build-macos.sh 0.2.5
 ```
 
 ---

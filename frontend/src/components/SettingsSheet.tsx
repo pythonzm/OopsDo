@@ -20,12 +20,15 @@ import { getBackend } from "../lib/wailsBridge";
 import { useAppStore } from "../store/useAppStore";
 import type { AnchorCorner, CollapseStyle, LanguageMode, ThemeMode } from "../types";
 
+const IS_MAC =
+  typeof navigator !== "undefined" && /mac|darwin/i.test(navigator.platform || navigator.userAgent);
+
 function formatKeyCombo(e: React.KeyboardEvent<HTMLInputElement>): string | null {
   const mods: string[] = [];
   if (e.ctrlKey) mods.push("Ctrl");
-  if (e.altKey) mods.push("Alt");
+  if (e.altKey) mods.push(IS_MAC ? "Option" : "Alt");
   if (e.shiftKey) mods.push("Shift");
-  if (e.metaKey) mods.push("Win");
+  if (e.metaKey) mods.push(IS_MAC ? "Cmd" : "Win");
 
   const code = e.code;
   if (
@@ -551,7 +554,10 @@ export function SettingsSheet() {
               {t("settings.dataPathLabel")}
             </div>
             <div className="mt-0.5 break-all font-mono text-[10px] text-[var(--text-secondary)]">
-              {resolvedDataPath || "%APPDATA%\\PinTodo\\data.json"}
+              {resolvedDataPath ||
+                (IS_MAC
+                  ? "~/Library/Application Support/PinTodo/data.json"
+                  : "%APPDATA%\\PinTodo\\data.json")}
             </div>
             <div className="mt-2 flex gap-1.5">
               <button
