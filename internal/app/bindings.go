@@ -28,6 +28,7 @@ type BootstrapState struct {
 	CanUndo          bool                  `json:"canUndo"`
 	EdgeHidden       bool                  `json:"edgeHidden"`
 	License          license.Status        `json:"license"`
+	PurchaseLinks    license.PurchaseLinks `json:"purchaseLinks"`
 	SyncState        SyncState             `json:"syncState"`
 	AppVersion       string                `json:"appVersion"`
 	UpdateInfo       *updater.UpdateInfo   `json:"updateInfo,omitempty"`
@@ -82,6 +83,7 @@ func (a *App) Bootstrap() BootstrapState {
 		CanUndo:          a.svc.CanUndo(),
 		EdgeHidden:       startHidden && !preview,
 		License:          lic,
+		PurchaseLinks:    license.DefaultPurchaseLinks(),
 		SyncState:        ss,
 		AppVersion:       updater.CurrentVersion,
 		UpdateInfo:       upd,

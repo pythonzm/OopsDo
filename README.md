@@ -81,6 +81,8 @@ go run ./cmd/pintodo-keygen verify -pub <PUBLIC_KEY_HEX> -key "PINTODO-PRO-..."
 可在仓库 Secrets/Variables 中配置：
 - `secrets.PINTODO_LICENSE_PUBKEY`：离线 License 验签公钥（64 位 hex）
 - `secrets.PINTODO_LEMONSQUEEZY_STORE_ID`：可选 LemonSqueezy 商店 ID
+- `vars.PINTODO_PURCHASE_URL_ZH`：中文版「获取 Pro」按钮跳转的收款/发卡页（如爱发电商品页）
+- `vars.PINTODO_PURCHASE_URL_EN`：英文版「Get PinTodo Pro」按钮跳转的收款页（如 LemonSqueezy Checkout URL）
 - `vars.MSIX_IDENTITY_NAME` / `vars.MSIX_PUBLISHER` / `vars.MSIX_PUBLISHER_DISPLAY`：Microsoft Partner Center 分配的商店标识
 
 ### 本地 Windows PowerShell 构建

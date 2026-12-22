@@ -239,7 +239,7 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
             <select
               value={currentRecurrence}
               onChange={(e) => handleRecurrenceChange(e.target.value as RecurrenceType)}
-              className="rounded border border-[var(--border-subtle)] bg-slate-900/80 px-1.5 py-0.5 text-[11px] text-slate-100 outline-none"
+              className="rounded border border-[var(--border-subtle)] bg-[var(--select-bg)] px-1.5 py-0.5 text-[11px] text-[var(--text-primary)] outline-none"
             >
               {recurrenceOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -287,7 +287,7 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
                   onChange={(e) =>
                     void updateTask(task.id, { leadMinutes: Number(e.target.value) })
                   }
-                  className="rounded border border-[var(--border-subtle)] bg-slate-900/80 px-1.5 py-0.5 text-[11px] text-slate-100 outline-none"
+                  className="rounded border border-[var(--border-subtle)] bg-[var(--select-bg)] px-1.5 py-0.5 text-[11px] text-[var(--text-primary)] outline-none"
                 >
                   {leadOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>

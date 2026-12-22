@@ -26,6 +26,25 @@ var DefaultPublicKeyHex = ""
 // LemonSqueezyStoreID optionally restricts online LemonSqueezy license activation to a specific store.
 var LemonSqueezyStoreID = ""
 
+// PurchaseURLZh and PurchaseURLEn are injected at build time via -ldflags to open
+// your checkout pages (e.g. Afdian / LemonSqueezy) directly from the in-app Pro card.
+var (
+	PurchaseURLZh = "https://github.com/pythonzm/todo#free-vs-pintodo-pro-%E4%B9%B0%E6%96%AD%E6%8E%88%E6%9D%83%E4%B8%8E%E5%8F%91%E5%8D%A1"
+	PurchaseURLEn = "https://github.com/pythonzm/todo#free-vs-pintodo-pro-%E4%B9%B0%E6%96%AD%E6%8E%88%E6%9D%83%E4%B8%8E%E5%8F%91%E5%8D%A1"
+)
+
+type PurchaseLinks struct {
+	Zh string `json:"zh"`
+	En string `json:"en"`
+}
+
+func DefaultPurchaseLinks() PurchaseLinks {
+	return PurchaseLinks{
+		Zh: strings.TrimSpace(PurchaseURLZh),
+		En: strings.TrimSpace(PurchaseURLEn),
+	}
+}
+
 type Tier string
 
 const (

@@ -12,6 +12,7 @@ import type {
   LicenseStatus,
   MCPClientStatus,
   PinMode,
+  PurchaseLinks,
   Settings,
   SortMode,
   SyncState,
@@ -146,6 +147,10 @@ const DEFAULT_SETTINGS: Settings = {
 };
 
 const FREE_LICENSE: LicenseStatus = { tier: "free", active: false };
+const DEFAULT_PURCHASE_LINKS: PurchaseLinks = {
+  zh: "https://github.com/pythonzm/todo#free-vs-pintodo-pro-%E4%B9%B0%E6%96%AD%E6%8E%88%E6%9D%83%E4%B8%8E%E5%8F%91%E5%8D%A1",
+  en: "https://github.com/pythonzm/todo#free-vs-pintodo-pro-%E4%B9%B0%E6%96%AD%E6%8E%88%E6%9D%83%E4%B8%8E%E5%8F%91%E5%8D%A1",
+};
 const INITIAL_SYNC_STATE: SyncState = { syncing: false };
 
 const DEFAULT_WORKSPACE: WorkspaceData = {
@@ -187,6 +192,7 @@ interface AppStore {
   mcpClients: MCPClientStatus[];
   mcpSnippet: string;
   license: LicenseStatus;
+  purchaseLinks: PurchaseLinks;
   syncState: SyncState;
   appVersion: string;
   updateInfo: UpdateInfo | null;
@@ -321,6 +327,7 @@ function applyBootstrap(set: (partial: Partial<AppStore>) => void, b: BootstrapS
     canUndo: Boolean(b.canUndo),
     edgeHidden: Boolean(b.edgeHidden),
     license: b.license ?? FREE_LICENSE,
+    purchaseLinks: b.purchaseLinks ?? DEFAULT_PURCHASE_LINKS,
     syncState: b.syncState ?? INITIAL_SYNC_STATE,
     appVersion: b.appVersion || "0.2.0",
     updateInfo: b.updateInfo ?? null,
@@ -350,6 +357,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   mcpClients: [],
   mcpSnippet: "",
   license: FREE_LICENSE,
+  purchaseLinks: DEFAULT_PURCHASE_LINKS,
   syncState: INITIAL_SYNC_STATE,
   appVersion: "0.2.0",
   updateInfo: null,

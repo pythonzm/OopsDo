@@ -4,11 +4,13 @@
   --surface-rgb: 24, 26, 32;
   --surface-alpha: 0.78;
   --panel-elevated: rgba(255, 255, 255, 0.06);
-  --panel-hover: rgba(255, 255, 255, 0.09);
+  --panel-hover: rgba(255, 255, 255, 0.1);
+  --input-bg: rgba(0, 0, 0, 0.22);
+  --select-bg: #1e2330;
   --border-subtle: rgba(255, 255, 255, 0.13);
   --text-primary: #f4f6fa;
-  --text-secondary: rgba(226, 232, 240, 0.72);
-  --text-muted: rgba(203, 213, 225, 0.48);
+  --text-secondary: rgba(226, 232, 240, 0.78);
+  --text-muted: rgba(203, 213, 225, 0.58);
   --accent: #38bdf8;
   --accent-soft: rgba(56, 189, 248, 0.18);
   color-scheme: dark;
@@ -16,12 +18,14 @@
 
 :root[data-theme="light"] {
   --surface-rgb: 248, 250, 252;
-  --panel-elevated: rgba(15, 23, 42, 0.055);
-  --panel-hover: rgba(15, 23, 42, 0.095);
-  --border-subtle: rgba(15, 23, 42, 0.13);
+  --panel-elevated: #eef2f6;
+  --panel-hover: #e2e8f0;
+  --input-bg: #ffffff;
+  --select-bg: #ffffff;
+  --border-subtle: #cbd5e1;
   --text-primary: #0f172a;
-  --text-secondary: rgba(15, 23, 42, 0.78);
-  --text-muted: rgba(51, 65, 85, 0.68);
+  --text-secondary: #334155;
+  --text-muted: #475569;
   --accent: #0284c7;
   --accent-soft: rgba(2, 132, 199, 0.14);
   color-scheme: light;
@@ -38,7 +42,7 @@ body,
   background: transparent;
   font-family: "Segoe UI Variable Text", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
   color: var(--text-primary);
-  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: subpixel-antialiased;
   user-select: none;
 }
 

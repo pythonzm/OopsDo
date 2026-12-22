@@ -7,12 +7,14 @@ import {
   Copy,
   Crown,
   Download,
+  ExternalLink,
   FolderOpen,
   KeyRound,
   LayoutGrid,
   Power,
   RefreshCw,
   RotateCcw,
+  ShoppingBag,
   Terminal,
   Upload,
   X,
@@ -82,13 +84,14 @@ function formatSyncTime(iso?: string): string {
 }
 
 export function SettingsSheet() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const settings = useAppStore((s) => s.settings);
   const resolvedDataPath = useAppStore((s) => s.resolvedDataPath);
   const hotkeyStatus = useAppStore((s) => s.hotkeyStatus);
   const mcpClients = useAppStore((s) => s.mcpClients);
   const mcpSnippet = useAppStore((s) => s.mcpSnippet);
   const license = useAppStore((s) => s.license);
+  const purchaseLinks = useAppStore((s) => s.purchaseLinks);
   const syncState = useAppStore((s) => s.syncState);
   const appVersion = useAppStore((s) => s.appVersion);
   const updateInfo = useAppStore((s) => s.updateInfo);
@@ -225,19 +228,23 @@ export function SettingsSheet() {
   ];
 
   const proBadge = !license.active ? (
-    <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-amber-300">
+    <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-300">
       <Crown className="h-2.5 w-2.5" />
       {t("pro.badge")}
     </span>
   ) : null;
 
+  const purchaseUrl = locale === "en" ? purchaseLinks.en || purchaseLinks.zh : purchaseLinks.zh || purchaseLinks.en;
+
   return (
-    <div className="absolute inset-0 top-[44px] z-20 flex flex-col bg-[rgb(var(--surface-rgb))]">
-      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-2">
+    <div className="flex min-h-0 flex-1 flex-col bg-[rgb(var(--surface-rgb))]">
+      <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[rgb(var(--surface-rgb))] px-3 py-2">
         <div className="flex items-center gap-1.5">
-          <span className="text-xs font-semibold">{t("settings.title")}</span>
+          <span className="text-xs font-semibold text-[var(--text-primary)]">
+            {t("settings.title")}
+          </span>
           {license.active && (
-            <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-amber-300">
+            <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600">
               <Crown className="h-2.5 w-2.5" />
               {t("pro.badge")}
             </span>
@@ -252,22 +259,22 @@ export function SettingsSheet() {
         </button>
       </div>
 
-      <div className="thin-scroll flex-1 space-y-4 overflow-y-auto px-3 py-3 text-xs">
+      <div className="thin-scroll min-h-0 flex-1 space-y-4 overflow-y-auto bg-[rgb(var(--surface-rgb))] px-3 py-3 text-xs">
         {/* Pro License Card */}
         <section
-          className={`space-y-2 rounded-lg border p-2.5 ${
+          className={`space-y-2.5 rounded-lg border p-2.5 ${
             license.active
-              ? "border-amber-400/40 bg-amber-500/10"
+              ? "border-amber-500/45 bg-amber-500/10"
               : "border-[var(--border-subtle)] bg-[var(--panel-elevated)]"
           }`}
         >
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-primary)]">
-              <Crown className="h-3.5 w-3.5 text-amber-400" />
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+              <Crown className="h-3.5 w-3.5 text-amber-500" />
               <span>{license.active ? t("pro.activeTitle") : t("pro.freeTitle")}</span>
             </div>
             {license.active && (
-              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-medium text-emerald-300">
+              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium text-emerald-500">
                 {license.expiresAt
                   ? new Date(license.expiresAt * 1000).toLocaleDateString()
                   : t("pro.lifetime")}
@@ -277,10 +284,10 @@ export function SettingsSheet() {
 
           {license.active ? (
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] text-[var(--text-secondary)]">
+              <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
                 <span className="truncate font-mono">{license.email || license.maskedKey}</span>
                 {license.channel && (
-                  <span className="rounded bg-white/10 px-1.5 py-0.5 uppercase text-[9px]">
+                  <span className="rounded bg-[var(--panel-hover)] px-1.5 py-0.5 uppercase text-[10px]">
                     {license.channel}
                   </span>
                 )}
@@ -288,18 +295,33 @@ export function SettingsSheet() {
               <button
                 type="button"
                 onClick={() => void deactivateLicense()}
-                className="rounded-md bg-white/10 px-2 py-1 text-[10px] text-[var(--text-secondary)] hover:bg-rose-500/20 hover:text-rose-300"
+                className="rounded-md bg-[var(--panel-hover)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-rose-500/20 hover:text-rose-500"
               >
                 {t("pro.deactivate")}
               </button>
             </div>
           ) : (
             <div className="space-y-2">
-              <p className="text-[10px] leading-relaxed text-[var(--text-muted)]">
+              <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
                 {t("pro.freeDesc")}
               </p>
+
+              {purchaseUrl && (
+                <button
+                  type="button"
+                  onClick={() => void openLink(purchaseUrl)}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] px-2.5 py-1.5 text-[11px] font-medium text-white hover:opacity-90"
+                >
+                  <ShoppingBag className="h-3.5 w-3.5" />
+                  <span>{t("pro.getPro")}</span>
+                  <ExternalLink className="h-3 w-3 opacity-80" />
+                </button>
+              )}
+
+              <p className="text-[10px] text-[var(--text-muted)]">{t("pro.howItWorks")}</p>
+
               <div className="flex gap-1.5">
-                <div className="flex min-w-0 flex-1 items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-black/15 px-2 py-1">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2 py-1 focus-within:border-[var(--accent)]">
                   <KeyRound className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
                   <input
                     value={licenseInput}
@@ -308,14 +330,14 @@ export function SettingsSheet() {
                       if (e.key === "Enter") void handleActivate();
                     }}
                     placeholder={t("pro.keyPlaceholder")}
-                    className="min-w-0 flex-1 bg-transparent font-mono text-[10px] outline-none placeholder:text-[var(--text-muted)]"
+                    className="min-w-0 flex-1 bg-transparent font-mono text-[11px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
                   />
                 </div>
                 <button
                   type="button"
                   disabled={activating || !licenseInput.trim()}
                   onClick={() => void handleActivate()}
-                  className="shrink-0 rounded-md bg-amber-500 px-2.5 py-1 text-[11px] font-medium text-slate-950 hover:bg-amber-400 disabled:opacity-40"
+                  className="shrink-0 rounded-md bg-amber-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-amber-400 disabled:bg-[var(--panel-hover)] disabled:text-[var(--text-muted)]"
                 >
                   {t("pro.activate")}
                 </button>
@@ -572,7 +594,7 @@ export function SettingsSheet() {
               value={davEndpoint}
               onChange={(e) => setDavEndpoint(e.target.value)}
               placeholder={t("webdav.endpoint")}
-              className="w-full rounded border border-[var(--border-subtle)] bg-transparent px-2 py-1 font-mono text-[10px] outline-none focus:border-[var(--accent)] placeholder:text-[var(--text-muted)]"
+              className="w-full rounded border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2 py-1 font-mono text-[11px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] placeholder:text-[var(--text-muted)]"
             />
 
             <div className="grid grid-cols-2 gap-1.5">
@@ -580,14 +602,14 @@ export function SettingsSheet() {
                 value={davUsername}
                 onChange={(e) => setDavUsername(e.target.value)}
                 placeholder={t("webdav.username")}
-                className="rounded border border-[var(--border-subtle)] bg-transparent px-2 py-1 text-[11px] outline-none focus:border-[var(--accent)] placeholder:text-[var(--text-muted)]"
+                className="rounded border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2 py-1 text-[11px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] placeholder:text-[var(--text-muted)]"
               />
               <input
                 type="password"
                 value={davPassword}
                 onChange={(e) => setDavPassword(e.target.value)}
                 placeholder={t("webdav.password")}
-                className="rounded border border-[var(--border-subtle)] bg-transparent px-2 py-1 text-[11px] outline-none focus:border-[var(--accent)] placeholder:text-[var(--text-muted)]"
+                className="rounded border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2 py-1 text-[11px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] placeholder:text-[var(--text-muted)]"
               />
             </div>
 
@@ -598,7 +620,7 @@ export function SettingsSheet() {
               <select
                 value={davInterval}
                 onChange={(e) => setDavInterval(Number(e.target.value))}
-                className="rounded border border-[var(--border-subtle)] bg-slate-900/80 px-1.5 py-0.5 text-[11px] text-slate-100 outline-none"
+                className="rounded border border-[var(--border-subtle)] bg-[var(--select-bg)] px-1.5 py-0.5 text-[11px] text-[var(--text-primary)] outline-none"
               >
                 <option value={0}>{t("webdav.intervalManual")}</option>
                 <option value={1}>{t("webdav.intervalMins", { n: 1 })}</option>

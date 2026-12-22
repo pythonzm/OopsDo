@@ -50,6 +50,8 @@ jobs:
         env:
           LICENSE_PUBKEY: ${{ secrets.PINTODO_LICENSE_PUBKEY }}
           LEMONSQUEEZY_STORE_ID: ${{ secrets.PINTODO_LEMONSQUEEZY_STORE_ID }}
+          PURCHASE_URL_ZH: ${{ vars.PINTODO_PURCHASE_URL_ZH }}
+          PURCHASE_URL_EN: ${{ vars.PINTODO_PURCHASE_URL_EN }}
         run: |
           $ver = "0.2.0"
           if ($env:GITHUB_REF -like "refs/tags/v*") {
@@ -63,6 +65,12 @@ jobs:
           }
           if ($env:LEMONSQUEEZY_STORE_ID) {
             $ldflags += " -X pintodo/internal/license.LemonSqueezyStoreID=$env:LEMONSQUEEZY_STORE_ID"
+          }
+          if ($env:PURCHASE_URL_ZH) {
+            $ldflags += " -X pintodo/internal/license.PurchaseURLZh=$env:PURCHASE_URL_ZH"
+          }
+          if ($env:PURCHASE_URL_EN) {
+            $ldflags += " -X pintodo/internal/license.PurchaseURLEn=$env:PURCHASE_URL_EN"
           }
 
           New-Item -ItemType Directory -Force -Path build/bin | Out-Null

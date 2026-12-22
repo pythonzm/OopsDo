@@ -195,9 +195,10 @@ export function App() {
       settings.theme === "dark" || (settings.theme === "system" && systemDark);
     document.documentElement.dataset.theme = resolvedDark ? "dark" : "light";
 
-    const isActiveInteraction = hovered || focused || settingsOpen || (settings.edgeDocked && !edgeHidden);
-    const effectiveOpacity =
-      settings.focusOpaque && isActiveInteraction
+    const isActiveInteraction = hovered || focused || (settings.edgeDocked && !edgeHidden);
+    const effectiveOpacity = settingsOpen
+      ? 1
+      : settings.focusOpaque && isActiveInteraction
         ? Math.max(settings.opacity, 0.92)
         : settings.opacity;
     document.documentElement.style.setProperty("--surface-alpha", String(effectiveOpacity));
@@ -305,73 +306,79 @@ export function App() {
 
       {showBody && (
         <>
-          {updateInfo?.hasUpdate && !updateDismissed && (
-            <div className="mx-2.5 mt-1 flex items-center justify-between gap-2 rounded-lg border border-sky-400/35 bg-sky-500/15 px-2.5 py-1.5 text-[11px] text-sky-200">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <ArrowDownToLine className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-                <span className="truncate font-medium">
-                  {t("update.availableBanner", { ver: updateInfo.latestVersion })}
-                </span>
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                {(updateInfo.downloadUrl || updateInfo.releaseUrl) && (
+          {settingsOpen ? (
+            <SettingsSheet />
+          ) : (
+            <>
+              {updateInfo?.hasUpdate && !updateDismissed && (
+                <div className="mx-2.5 mt-1 flex items-center justify-between gap-2 rounded-lg border border-sky-400/35 bg-sky-500/15 px-2.5 py-1.5 text-[11px] text-sky-200">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <ArrowDownToLine className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                    <span className="truncate font-medium">
+                      {t("update.availableBanner", { ver: updateInfo.latestVersion })}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {(updateInfo.downloadUrl || updateInfo.releaseUrl) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void openLink(updateInfo.downloadUrl || updateInfo.releaseUrl || "")
+                        }
+                        className="rounded bg-sky-500/30 px-1.5 py-0.5 text-[10px] font-medium text-sky-100 hover:bg-sky-500/45"
+                      >
+                        {t("update.download")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={dismissUpdateBanner}
+                      className="rounded p-0.5 hover:bg-white/10"
+                      title={t("common.close")}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {warning && (
+                <div className="mx-2.5 mt-1 flex items-start gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/15 px-2.5 py-1.5 text-[11px] leading-snug text-amber-200">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <span className="flex-1">{warning}</span>
                   <button
                     type="button"
-                    onClick={() =>
-                      void openLink(updateInfo.downloadUrl || updateInfo.releaseUrl || "")
-                    }
-                    className="rounded bg-sky-500/30 px-1.5 py-0.5 text-[10px] font-medium text-sky-100 hover:bg-sky-500/45"
+                    onClick={() => void dismissWarning()}
+                    className="rounded p-0.5 hover:bg-white/10"
+                    title={t("banner.dismissWarning")}
                   >
-                    {t("update.download")}
+                    <X className="h-3 w-3" />
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={dismissUpdateBanner}
-                  className="rounded p-0.5 hover:bg-white/10"
-                  title={t("common.close")}
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            </div>
-          )}
+                </div>
+              )}
 
-          {warning && (
-            <div className="mx-2.5 mt-1 flex items-start gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/15 px-2.5 py-1.5 text-[11px] leading-snug text-amber-200">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
-              <span className="flex-1">{warning}</span>
-              <button
-                type="button"
-                onClick={() => void dismissWarning()}
-                className="rounded p-0.5 hover:bg-white/10"
-                title={t("banner.dismissWarning")}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          )}
+              <FocusBar nowMs={focusNowMs} />
 
-          <FocusBar nowMs={focusNowMs} />
+              {activeList && <ListStrip activeList={activeList} />}
 
-          {activeList && <ListStrip activeList={activeList} />}
+              {searchOpen && <SearchBar />}
 
-          {searchOpen && <SearchBar />}
+              {activeList && !isFiltered && (
+                <OverdueBar listId={activeList.id} count={overdueCount} />
+              )}
 
-          {activeList && !isFiltered && (
-            <OverdueBar listId={activeList.id} count={overdueCount} />
-          )}
+              {activeList && <QuickAddBar listId={activeList.id} />}
 
-          {activeList && <QuickAddBar listId={activeList.id} />}
-
-          {activeList && (
-            <TaskList
-              list={activeList}
-              activeTasks={activeTasks}
-              completedTasks={completedTasks}
-              isFiltered={isFiltered}
-              listNamesById={isFiltered && searchAllLists ? listNamesById : undefined}
-            />
+              {activeList && (
+                <TaskList
+                  list={activeList}
+                  activeTasks={activeTasks}
+                  completedTasks={completedTasks}
+                  isFiltered={isFiltered}
+                  listNamesById={isFiltered && searchAllLists ? listNamesById : undefined}
+                />
+              )}
+            </>
           )}
 
           {toastBanner && (
@@ -391,8 +398,6 @@ export function App() {
               </div>
             </div>
           )}
-
-          {settingsOpen && <SettingsSheet />}
         </>
       )}
     </div>

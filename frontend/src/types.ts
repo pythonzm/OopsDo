@@ -26,6 +26,11 @@ export interface WebDAVConfig {
   intervalMinutes: number;
 }
 
+export interface PurchaseLinks {
+  zh: string;
+  en: string;
+}
+
 export interface LicenseStatus {
   tier: "free" | "pro";
   active: boolean;
@@ -178,6 +183,7 @@ export interface BootstrapState {
   canUndo: boolean;
   edgeHidden: boolean;
   license: LicenseStatus;
+  purchaseLinks?: PurchaseLinks;
   syncState: SyncState;
   appVersion: string;
   updateInfo?: UpdateInfo | null;
