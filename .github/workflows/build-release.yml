@@ -16,19 +16,20 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: "1.24"
+          cache-dependency-path: go.mod
 
       - name: Install, Test & Build Frontend
         working-directory: frontend
@@ -48,7 +49,7 @@ jobs:
 
       - name: Resolve Version & Build PinTodo (Windows amd64 & arm64)
         run: |
-          $ver = "0.2.5"
+          $ver = "0.2.6"
           if ($env:GITHUB_REF -like "refs/tags/v*") {
             $ver = $env:GITHUB_REF.Substring("refs/tags/v".Length)
           }
@@ -79,7 +80,7 @@ jobs:
           .\scripts\build-msix.ps1 -Version $env:APP_VERSION -Arch arm64 -ExePath build\bin\PinTodo-windows-arm64.exe -IdentityName $idName -Publisher $pub -PublisherDisplay $pubDis
 
       - name: Upload Windows Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PinTodo-windows
           path: |
@@ -93,19 +94,20 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: "1.24"
+          cache-dependency-path: go.mod
 
       - name: Install, Test & Build Frontend
         working-directory: frontend
@@ -121,14 +123,14 @@ jobs:
 
       - name: Build macOS Universal App & DMG
         run: |
-          VER="0.2.5"
+          VER="0.2.6"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VER="${GITHUB_REF#refs/tags/v}"
           fi
           bash scripts/build-macos.sh "${VER}"
 
       - name: Upload macOS Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PinTodo-macos
           path: build/darwin/*.dmg
@@ -141,7 +143,7 @@ jobs:
 
     steps:
       - name: Download All Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
@@ -150,7 +152,12 @@ jobs:
         run: ls -lh release-assets
 
       - name: Publish GitHub Release on Tag
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release-assets/*
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-assets/* --clobber --repo "${GITHUB_REPOSITORY}"
+          else
+            gh release create "${TAG}" release-assets/* --title "${TAG}" --generate-notes --repo "${GITHUB_REPOSITORY}"
+          fi
