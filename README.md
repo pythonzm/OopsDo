@@ -51,38 +51,14 @@
 
 ---
 
-## Free vs PinTodo Pro 买断授权与发卡
-
-- **Free（免费版）**：桌面贴合/置顶、Acrylic 毛玻璃、贴边胶囊、自然语言截止时间、提醒、基础专注番茄钟、最多 2 个列表、本地 JSON 与完整导出备份。
-- **PinTodo Pro（一次买断）**：无限列表、重复任务（每天/工作日/每周/每月/自定义间隔）、WebDAV 多端云同步（坚果云/Nextcloud/NAS 自动冲突合并）、一键配置 AI MCP 客户端。**任何时候移除授权都不会锁定或删除本地已有数据。**
-
-### 离线发卡工具（`cmd/pintodo-keygen`）
-
-```powershell
-# 1. 生成 Ed25519 公私钥（私钥本地保密，公钥写入 GitHub Secret: PINTODO_LICENSE_PUBKEY）
-go run ./cmd/pintodo-keygen genkey
-
-# 2. 批量签发终身 Pro 激活码（可直接导入爱发电 / LemonSqueezy / 淘宝自动发卡）
-go run ./cmd/pintodo-keygen issue -priv <PRIVATE_KEY_HEX> -channel afdian -count 10
-
-# 3. 本地验签
-go run ./cmd/pintodo-keygen verify -pub <PUBLIC_KEY_HEX> -key "PINTODO-PRO-..."
-```
-
-同时内置 LemonSqueezy 在线激活兜底（可通过构建参数 `-X pintodo/internal/license.LemonSqueezyStoreID=<ID>` 绑定商店 ID）。
-
----
-
 ## 构建与下载 / Build & Release
 
-### GitHub Actions 自动构建（EXE + MSIX）
-每次推送到 `main` 分支都会在 `windows-latest` 自动运行前端构建、Go 单元测试并产出 `PinTodo.exe` 与用于 Microsoft Store 上架的 `.msix` 安装包；推送 `v*` 标签会自动创建 GitHub Release 并附带产物。
+全部功能均免费开放使用，无需激活码。
 
-可在仓库 Secrets/Variables 中配置：
-- `secrets.PINTODO_LICENSE_PUBKEY`：离线 License 验签公钥（64 位 hex）
-- `secrets.PINTODO_LEMONSQUEEZY_STORE_ID`：可选 LemonSqueezy 商店 ID
-- `vars.PINTODO_PURCHASE_URL_ZH`：中文版「获取 Pro」按钮跳转的收款/发卡页（如爱发电商品页）
-- `vars.PINTODO_PURCHASE_URL_EN`：英文版「Get PinTodo Pro」按钮跳转的收款页（如 LemonSqueezy Checkout URL）
+### GitHub Actions 自动构建（EXE + MSIX）
+推送 `v*` 标签或手动触发 workflow 后，会在 `windows-latest` 自动运行前端构建、Go 单元测试并产出 `PinTodo.exe` 与 `.msix` 安装包，同时创建 GitHub Release。
+
+可在仓库 Variables 中按需配置商店标识：
 - `vars.MSIX_IDENTITY_NAME` / `vars.MSIX_PUBLISHER` / `vars.MSIX_PUBLISHER_DISPLAY`：Microsoft Partner Center 分配的商店标识
 
 ### 本地 Windows PowerShell 构建
@@ -92,7 +68,7 @@ npm --prefix frontend install
 go mod tidy
 .\scripts\build.ps1
 # 可选：本地打包 MSIX
-.\scripts\build-msix.ps1 -Version 0.2.0
+.\scripts\build-msix.ps1 -Version 0.2.4
 ```
 
 ---

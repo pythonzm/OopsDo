@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { ArrowUpDown, Check, Crown, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowUpDown, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useT } from "../lib/i18n";
 import { useAppStore } from "../store/useAppStore";
 import type { SortMode, TaskList } from "../types";
-
-const FREE_MAX_LISTS = 2;
 
 interface ListStripProps {
   activeList: TaskList;
@@ -15,9 +13,6 @@ const SORT_ORDER: SortMode[] = ["manual", "priority", "dueTime"];
 export function ListStrip({ activeList }: ListStripProps) {
   const { t } = useT();
   const lists = useAppStore((s) => s.workspace.lists);
-  const license = useAppStore((s) => s.license);
-  const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
-  const showBanner = useAppStore((s) => s.showBanner);
   const setActiveList = useAppStore((s) => s.setActiveList);
   const createList = useAppStore((s) => s.createList);
   const renameList = useAppStore((s) => s.renameList);
@@ -171,26 +166,11 @@ export function ListStrip({ activeList }: ListStripProps) {
         ) : (
           <button
             type="button"
-            onClick={() => {
-              if (!license.active && lists.length >= FREE_MAX_LISTS) {
-                showBanner(t("pro.listLimitHint"));
-                setSettingsOpen(true);
-                return;
-              }
-              setAdding(true);
-            }}
-            title={
-              !license.active && lists.length >= FREE_MAX_LISTS
-                ? t("pro.listLimitHint")
-                : t("list.new")
-            }
+            onClick={() => setAdding(true)}
+            title={t("list.new")}
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--panel-hover)] hover:text-[var(--text-primary)]"
           >
-            {!license.active && lists.length >= FREE_MAX_LISTS ? (
-              <Crown className="h-3.5 w-3.5 text-amber-400" />
-            ) : (
-              <Plus className="h-3.5 w-3.5" />
-            )}
+            <Plus className="h-3.5 w-3.5" />
           </button>
         )}
       </div>

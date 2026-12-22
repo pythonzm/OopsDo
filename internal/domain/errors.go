@@ -20,5 +20,4 @@ var (
 	ErrInvalidRecurrence    = errors.New("invalid recurrence rule")
 	ErrInvalidAgentState    = errors.New("invalid agent state")
 	ErrInvalidLanguage      = errors.New("invalid language mode")
-	ErrProRequired          = errors.New("PinTodo Pro license required")
 )

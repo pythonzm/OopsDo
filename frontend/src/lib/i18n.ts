@@ -210,22 +210,6 @@ const zh = {
   "settings.mcpRefresh": "重新检测",
   "settings.quit": "彻底退出 PinTodo",
 
-  // Pro License
-  "pro.badge": "PRO",
-  "pro.sectionTitle": "PinTodo Pro 买断授权",
-  "pro.activeTitle": "PinTodo Pro 已激活",
-  "pro.freeTitle": "当前为免费版（Free）",
-  "pro.freeDesc": "解锁无限列表、重复任务、WebDAV 多端云同步与一键 MCP 接入（永不锁死已有数据与导出）。",
-  "pro.keyPlaceholder": "输入 PINTODO-PRO-... 或 LemonSqueezy 激活码",
-  "pro.activate": "激活 Pro",
-  "pro.getPro": "获取 Pro 激活码（终身买断）",
-  "pro.howItWorks": "付款后自动获取激活码，粘贴到下方即可离线永久激活。",
-  "pro.deactivate": "移除授权",
-  "pro.lifetime": "终身买断",
-  "pro.openSettingsHint": "需要 PinTodo Pro，点击在设置页激活",
-  "pro.listLimitHint": "免费版最多创建 2 个列表，激活 Pro 解锁无限列表",
-  "pro.recurrenceLocked": "重复任务为 Pro 功能",
-
   // WebDAV Sync
   "webdav.title": "WebDAV 自带云同步（零服务器）",
   "webdav.desc": "支持坚果云、Nextcloud、群晖等 WebDAV，自动按时间戳双向合并冲突。",
@@ -250,9 +234,7 @@ const zh = {
   "update.availableBanner": "发现新版本 v{ver}",
   "update.download": "下载更新",
 
-  // Phase 2 Banners
-  "banner.proActivated": "PinTodo Pro 激活成功！感谢支持",
-  "banner.proDeactivated": "已移除 Pro 授权（已有数据完全保留）",
+  // WebDAV & Update Banners
   "banner.webdavSaved": "WebDAV 同步配置已保存",
   "banner.webdavTestOk": "连接成功：{url}",
   "banner.webdavSynced": "WebDAV 同步完成（{lists} 列表 · {tasks} 任务）",
@@ -509,22 +491,6 @@ const en: Record<MessageKey, string> = {
   "settings.mcpRefresh": "Re-scan",
   "settings.quit": "Quit PinTodo",
 
-  // Pro License
-  "pro.badge": "PRO",
-  "pro.sectionTitle": "PinTodo Pro License",
-  "pro.activeTitle": "PinTodo Pro Active",
-  "pro.freeTitle": "Free Edition",
-  "pro.freeDesc": "Unlock unlimited lists, recurring tasks, WebDAV sync, and one-click MCP setup. Your existing data and exports are never locked.",
-  "pro.keyPlaceholder": "Enter PINTODO-PRO-... or LemonSqueezy key",
-  "pro.activate": "Activate",
-  "pro.getPro": "Get PinTodo Pro (Lifetime)",
-  "pro.howItWorks": "Receive your license key after checkout and paste it below to unlock offline.",
-  "pro.deactivate": "Deactivate",
-  "pro.lifetime": "Lifetime",
-  "pro.openSettingsHint": "PinTodo Pro required — click to activate in Settings",
-  "pro.listLimitHint": "Free tier supports up to 2 lists — activate Pro for unlimited lists",
-  "pro.recurrenceLocked": "Recurring tasks require Pro",
-
   // WebDAV Sync
   "webdav.title": "BYO Cloud Sync (WebDAV)",
   "webdav.desc": "Sync with Nextcloud, Jianguoyun, or NAS WebDAV using automatic LWW conflict merge.",
@@ -549,9 +515,7 @@ const en: Record<MessageKey, string> = {
   "update.availableBanner": "PinTodo v{ver} available",
   "update.download": "Download",
 
-  // Phase 2 Banners
-  "banner.proActivated": "PinTodo Pro activated! Thank you for supporting.",
-  "banner.proDeactivated": "Pro license removed (all local data preserved)",
+  // WebDAV & Update Banners
   "banner.webdavSaved": "WebDAV sync settings saved",
   "banner.webdavTestOk": "Connection OK: {url}",
   "banner.webdavSynced": "WebDAV synced ({lists} lists · {tasks} tasks)",

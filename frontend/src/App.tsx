@@ -4,7 +4,7 @@ import { useT } from "./lib/i18n";
 import { onWailsEvent } from "./lib/wailsBridge";
 import { sortActiveTasks, sortCompletedTasks } from "./lib/sortTasks";
 import { useAppStore } from "./store/useAppStore";
-import type { LicenseStatus, Settings, SyncState, Task, UpdateInfo, WorkspaceData } from "./types";
+import type { Settings, SyncState, Task, UpdateInfo, WorkspaceData } from "./types";
 import { HeaderBar } from "./components/HeaderBar";
 import { ListStrip } from "./components/ListStrip";
 import { QuickAddBar } from "./components/QuickAddBar";
@@ -56,7 +56,6 @@ export function App() {
   const setEdgeHidden = useAppStore((s) => s.setEdgeHidden);
   const setEdgeHold = useAppStore((s) => s.setEdgeHold);
   const setSystemDark = useAppStore((s) => s.setSystemDark);
-  const setLicense = useAppStore((s) => s.setLicense);
   const setSyncState = useAppStore((s) => s.setSyncState);
   const setUpdateInfo = useAppStore((s) => s.setUpdateInfo);
   const dismissUpdateBanner = useAppStore((s) => s.dismissUpdateBanner);
@@ -95,7 +94,6 @@ export function App() {
           setExpandedTaskId(taskId);
         }
       }),
-      onWailsEvent<LicenseStatus>("license:updated", (lic) => setLicense(lic)),
       onWailsEvent<SyncState>("sync:status-updated", (ss) => setSyncState(ss)),
       onWailsEvent<UpdateInfo>("app:update-available", (info) => setUpdateInfo(info)),
     ];
@@ -107,7 +105,6 @@ export function App() {
     init,
     setEdgeHidden,
     setExpandedTaskId,
-    setLicense,
     setSettings,
     setSettingsOpen,
     setSyncState,

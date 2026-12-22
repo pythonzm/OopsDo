@@ -9,10 +9,8 @@ import type {
   HotkeyConfig,
   HotkeyResult,
   LanguageMode,
-  LicenseStatus,
   MCPClientStatus,
   PinMode,
-  PurchaseLinks,
   Settings,
   SortMode,
   SyncState,
@@ -143,14 +141,8 @@ const DEFAULT_SETTINGS: Settings = {
     password: "",
     intervalMinutes: 5,
   },
-  licenseKey: "",
 };
 
-const FREE_LICENSE: LicenseStatus = { tier: "free", active: false };
-const DEFAULT_PURCHASE_LINKS: PurchaseLinks = {
-  zh: "https://github.com/pythonzm/todo#free-vs-pintodo-pro-%E4%B9%B0%E6%96%AD%E6%8E%88%E6%9D%83%E4%B8%8E%E5%8F%91%E5%8D%A1",
-  en: "https://github.com/pythonzm/todo#free-vs-pintodo-pro-%E4%B9%B0%E6%96%AD%E6%8E%88%E6%9D%83%E4%B8%8E%E5%8F%91%E5%8D%A1",
-};
 const INITIAL_SYNC_STATE: SyncState = { syncing: false };
 
 const DEFAULT_WORKSPACE: WorkspaceData = {
@@ -191,8 +183,6 @@ interface AppStore {
   focusSoundEnabled: boolean;
   mcpClients: MCPClientStatus[];
   mcpSnippet: string;
-  license: LicenseStatus;
-  purchaseLinks: PurchaseLinks;
   syncState: SyncState;
   appVersion: string;
   updateInfo: UpdateInfo | null;
@@ -203,7 +193,6 @@ interface AppStore {
   setSettings(cfg: Settings): void;
   setEdgeHidden(hidden: boolean): void;
   setSystemDark(dark: boolean): void;
-  setLicense(lic: LicenseStatus): void;
   setSyncState(ss: SyncState): void;
   setUpdateInfo(info: UpdateInfo | null): void;
   dismissUpdateBanner(): void;
@@ -217,9 +206,7 @@ interface AppStore {
   dismissWarning(): Promise<void>;
   undo(): Promise<void>;
 
-  // Pro License / WebDAV Sync / Updates
-  activateLicense(rawKey: string): Promise<boolean>;
-  deactivateLicense(): Promise<void>;
+  // WebDAV Sync / Updates
   saveWebDAVConfig(cfg: WebDAVConfig): Promise<boolean>;
   testWebDAVConnection(cfg: WebDAVConfig): Promise<void>;
   syncWebDAVNow(): Promise<void>;
@@ -326,8 +313,6 @@ function applyBootstrap(set: (partial: Partial<AppStore>) => void, b: BootstrapS
     hotkeyStatus: b.hotkeyStatus ?? {},
     canUndo: Boolean(b.canUndo),
     edgeHidden: Boolean(b.edgeHidden),
-    license: b.license ?? FREE_LICENSE,
-    purchaseLinks: b.purchaseLinks ?? DEFAULT_PURCHASE_LINKS,
     syncState: b.syncState ?? INITIAL_SYNC_STATE,
     appVersion: b.appVersion || "0.2.0",
     updateInfo: b.updateInfo ?? null,
@@ -356,8 +341,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
   focusSoundEnabled: loadFocusSoundEnabled(),
   mcpClients: [],
   mcpSnippet: "",
-  license: FREE_LICENSE,
-  purchaseLinks: DEFAULT_PURCHASE_LINKS,
   syncState: INITIAL_SYNC_STATE,
   appVersion: "0.2.0",
   updateInfo: null,
@@ -390,7 +373,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
   setEdgeHidden: (edgeHidden) => set({ edgeHidden }),
   setSystemDark: (systemDark) => set({ systemDark }),
-  setLicense: (license) => set({ license }),
   setSyncState: (syncState) => set({ syncState }),
   setUpdateInfo: (updateInfo) => set({ updateInfo, updateDismissed: false }),
   dismissUpdateBanner: () => set({ updateDismissed: true }),
@@ -629,33 +611,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
   },
 
-  // --- Pro License / WebDAV Sync / Updates ---
-
-  async activateLicense(rawKey) {
-    const api = getBackend();
-    if (!api) return false;
-    try {
-      const st = await api.ActivateLicense(rawKey);
-      set({ license: st });
-      get().showBanner(tr(get, "banner.proActivated"));
-      return true;
-    } catch (e) {
-      get().showBanner(String(e));
-      return false;
-    }
-  },
-
-  async deactivateLicense() {
-    const api = getBackend();
-    if (!api) return;
-    try {
-      const st = await api.DeactivateLicense();
-      set({ license: st });
-      get().showBanner(tr(get, "banner.proDeactivated"));
-    } catch (e) {
-      get().showBanner(String(e));
-    }
-  },
+  // --- WebDAV Sync / Updates ---
 
   async saveWebDAVConfig(dav) {
     const api = getBackend();

@@ -3,7 +3,6 @@ import type {
   CreateTaskInput,
   HotkeyConfig,
   HotkeyUpdateResponse,
-  LicenseStatus,
   MCPClientStatus,
   PickPathResult,
   RescheduleResponse,
@@ -71,9 +70,6 @@ interface GoAppBindings {
   InstallMCPClient(clientID: string): Promise<MCPClientStatus>;
   UninstallMCPClient(clientID: string): Promise<MCPClientStatus>;
   GetMCPConfigSnippet(): Promise<string>;
-  GetLicenseStatus(): Promise<LicenseStatus>;
-  ActivateLicense(rawKey: string): Promise<LicenseStatus>;
-  DeactivateLicense(): Promise<LicenseStatus>;
   SaveWebDAVConfig(dav: WebDAVConfig): Promise<Settings>;
   TestWebDAVConnection(dav: WebDAVConfig): Promise<string>;
   SyncWebDAVNow(): Promise<SyncResult>;

@@ -6,7 +6,6 @@ const (
 	WorkspaceSchemaVersion = 2
 	SettingsSchemaVersion  = 4
 	DefaultListName        = "待办"
-	FreeMaxLists           = 2
 )
 
 type SortMode string
@@ -263,7 +262,6 @@ type Settings struct {
 	AutoStart      bool          `json:"autoStart"`
 	DataPath       string        `json:"dataPath"`
 	WebDAV         WebDAVConfig  `json:"webdav"`
-	LicenseKey     string        `json:"licenseKey,omitempty"`
 }
 
 func DefaultSettings() Settings {

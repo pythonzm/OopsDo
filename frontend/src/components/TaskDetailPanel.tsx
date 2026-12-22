@@ -4,7 +4,6 @@ import {
   Bot,
   Check,
   Clock,
-  Crown,
   ExternalLink,
   FolderPlus,
   Link2,
@@ -24,9 +23,6 @@ interface TaskDetailPanelProps {
 
 export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
   const { t } = useT();
-  const license = useAppStore((s) => s.license);
-  const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
-  const showBanner = useAppStore((s) => s.showBanner);
   const updateTask = useAppStore((s) => s.updateTask);
   const deleteTask = useAppStore((s) => s.deleteTask);
   const snoozeTask = useAppStore((s) => s.snoozeTask);
@@ -82,11 +78,6 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
   const handleRecurrenceChange = (val: RecurrenceType) => {
     if (!val) {
       void updateTask(task.id, { recurrenceSet: true, recurrence: null });
-      return;
-    }
-    if (!license.active) {
-      showBanner(t("pro.recurrenceLocked"));
-      setSettingsOpen(true);
       return;
     }
     if (val === "interval") {
@@ -228,12 +219,6 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
           <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
             <Repeat className="h-3 w-3" />
             <span>{t("detail.recurrence")}</span>
-            {!license.active && (
-              <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1 py-0.2 text-[9px] font-semibold text-amber-300">
-                <Crown className="h-2.5 w-2.5" />
-                {t("pro.badge")}
-              </span>
-            )}
           </span>
           <div className="flex items-center gap-1">
             <select

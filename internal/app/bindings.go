@@ -10,7 +10,6 @@ import (
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"pintodo/internal/domain"
-	"pintodo/internal/license"
 	"pintodo/internal/mcp"
 	"pintodo/internal/platform"
 	"pintodo/internal/storage"
@@ -27,8 +26,6 @@ type BootstrapState struct {
 	HotkeyStatus     platform.HotkeyResult `json:"hotkeyStatus"`
 	CanUndo          bool                  `json:"canUndo"`
 	EdgeHidden       bool                  `json:"edgeHidden"`
-	License          license.Status        `json:"license"`
-	PurchaseLinks    license.PurchaseLinks `json:"purchaseLinks"`
 	SyncState        SyncState             `json:"syncState"`
 	AppVersion       string                `json:"appVersion"`
 	UpdateInfo       *updater.UpdateInfo   `json:"updateInfo,omitempty"`
@@ -62,7 +59,6 @@ func (a *App) Bootstrap() BootstrapState {
 	warn := a.warning
 	hk := a.hotkeyStatus
 	preview := a.edgePreview
-	lic := a.licenseStatus
 	ss := a.syncState
 	upd := a.updateInfo
 	a.mu.RUnlock()
@@ -82,8 +78,6 @@ func (a *App) Bootstrap() BootstrapState {
 		HotkeyStatus:     hk,
 		CanUndo:          a.svc.CanUndo(),
 		EdgeHidden:       startHidden && !preview,
-		License:          lic,
-		PurchaseLinks:    license.DefaultPurchaseLinks(),
 		SyncState:        ss,
 		AppVersion:       updater.CurrentVersion,
 		UpdateInfo:       upd,
@@ -116,9 +110,6 @@ func (a *App) DismissWarning() {
 // --- Lists ---
 
 func (a *App) CreateList(name string) (domain.WorkspaceData, error) {
-	if !a.isPro() && len(a.svc.Snapshot().Lists) >= domain.FreeMaxLists {
-		return domain.WorkspaceData{}, a.requirePro("Unlimited lists")
-	}
 	if _, err := a.svc.CreateList(name); err != nil {
 		return domain.WorkspaceData{}, err
 	}
@@ -182,11 +173,6 @@ func (a *App) SetListSortMode(listID, mode string) (domain.WorkspaceData, error)
 // --- Tasks ---
 
 func (a *App) CreateTask(in domain.CreateTaskInput) (domain.WorkspaceData, error) {
-	if in.Recurrence != nil && in.Recurrence.IsActive() {
-		if err := a.requirePro("Recurring tasks"); err != nil {
-			return domain.WorkspaceData{}, err
-		}
-	}
 	if _, err := a.svc.CreateTask(in); err != nil {
 		return domain.WorkspaceData{}, err
 	}
@@ -266,11 +252,6 @@ func (a *App) PickAttachmentFile() (string, error) {
 }
 
 func (a *App) UpdateTask(taskID string, in domain.UpdateTaskInput) (domain.WorkspaceData, error) {
-	if in.RecurrenceSet && in.Recurrence != nil && in.Recurrence.IsActive() {
-		if err := a.requirePro("Recurring tasks"); err != nil {
-			return domain.WorkspaceData{}, err
-		}
-	}
 	if _, err := a.svc.UpdateTask(taskID, in); err != nil {
 		return domain.WorkspaceData{}, err
 	}
@@ -848,9 +829,6 @@ func (a *App) DetectMCPClients() []mcp.ClientStatus {
 }
 
 func (a *App) InstallMCPClient(clientID string) (mcp.ClientStatus, error) {
-	if err := a.requirePro("One-click MCP setup"); err != nil {
-		return mcp.ClientStatus{}, err
-	}
 	return mcp.InstallClient(mcp.DefaultClientEnv(), mcp.ClientID(clientID))
 }
 
@@ -862,62 +840,9 @@ func (a *App) GetMCPConfigSnippet() string {
 	return mcp.ConfigSnippet(mcp.DefaultClientEnv().ExePath)
 }
 
-// --- License Activation ---
-
-func (a *App) GetLicenseStatus() license.Status {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	return a.licenseStatus
-}
-
-func (a *App) ActivateLicense(rawKey string) (license.Status, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-	defer cancel()
-
-	st, err := a.verifier.Verify(ctx, rawKey)
-	if err != nil || !st.Active {
-		if err == nil {
-			err = fmt.Errorf("invalid license key")
-		}
-		return st, err
-	}
-
-	cfg := a.InitialSettings()
-	cfg.LicenseKey = strings.TrimSpace(rawKey)
-	if err := a.persistSettings(cfg); err != nil {
-		return st, err
-	}
-
-	a.mu.Lock()
-	a.licenseStatus = st
-	a.mu.Unlock()
-	a.emit(EventLicenseUpdated, st)
-	a.triggerSyncReset()
-	return st, nil
-}
-
-func (a *App) DeactivateLicense() (license.Status, error) {
-	cfg := a.InitialSettings()
-	cfg.LicenseKey = ""
-	if err := a.persistSettings(cfg); err != nil {
-		return license.FreeStatus(), err
-	}
-	st := license.FreeStatus()
-	a.mu.Lock()
-	a.licenseStatus = st
-	a.mu.Unlock()
-	a.emit(EventLicenseUpdated, st)
-	return st, nil
-}
-
 // --- WebDAV Cloud Sync ---
 
 func (a *App) SaveWebDAVConfig(dav domain.WebDAVConfig) (domain.Settings, error) {
-	if dav.Enabled {
-		if err := a.requirePro("WebDAV sync"); err != nil {
-			return domain.Settings{}, err
-		}
-	}
 	cfg := a.InitialSettings()
 	cfg.WebDAV = dav
 	if err := a.persistSettings(cfg); err != nil {
@@ -928,18 +853,12 @@ func (a *App) SaveWebDAVConfig(dav domain.WebDAVConfig) (domain.Settings, error)
 }
 
 func (a *App) TestWebDAVConnection(dav domain.WebDAVConfig) (string, error) {
-	if err := a.requirePro("WebDAV sync"); err != nil {
-		return "", err
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	return a.davClient.TestConnection(ctx, dav)
 }
 
 func (a *App) SyncWebDAVNow() (syncer.SyncResult, error) {
-	if err := a.requirePro("WebDAV sync"); err != nil {
-		return syncer.SyncResult{}, err
-	}
 	cfg := a.InitialSettings()
 	if strings.TrimSpace(cfg.WebDAV.Endpoint) == "" {
 		return syncer.SyncResult{}, fmt.Errorf("WebDAV endpoint is empty")

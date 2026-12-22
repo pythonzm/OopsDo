@@ -26,21 +26,6 @@ export interface WebDAVConfig {
   intervalMinutes: number;
 }
 
-export interface PurchaseLinks {
-  zh: string;
-  en: string;
-}
-
-export interface LicenseStatus {
-  tier: "free" | "pro";
-  active: boolean;
-  maskedKey?: string;
-  email?: string;
-  channel?: string;
-  expiresAt?: number;
-  error?: string;
-}
-
 export interface SyncState {
   syncing: boolean;
   lastSyncAt?: string;
@@ -165,7 +150,6 @@ export interface Settings {
   autoStart: boolean;
   dataPath: string;
   webdav: WebDAVConfig;
-  licenseKey?: string;
 }
 
 export interface HotkeyResult {
@@ -182,8 +166,6 @@ export interface BootstrapState {
   hotkeyStatus: HotkeyResult;
   canUndo: boolean;
   edgeHidden: boolean;
-  license: LicenseStatus;
-  purchaseLinks?: PurchaseLinks;
   syncState: SyncState;
   appVersion: string;
   updateInfo?: UpdateInfo | null;

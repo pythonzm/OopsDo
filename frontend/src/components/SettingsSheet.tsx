@@ -5,16 +5,12 @@ import {
   Check,
   Cloud,
   Copy,
-  Crown,
   Download,
-  ExternalLink,
   FolderOpen,
-  KeyRound,
   LayoutGrid,
   Power,
   RefreshCw,
   RotateCcw,
-  ShoppingBag,
   Terminal,
   Upload,
   X,
@@ -84,14 +80,12 @@ function formatSyncTime(iso?: string): string {
 }
 
 export function SettingsSheet() {
-  const { t, locale } = useT();
+  const { t } = useT();
   const settings = useAppStore((s) => s.settings);
   const resolvedDataPath = useAppStore((s) => s.resolvedDataPath);
   const hotkeyStatus = useAppStore((s) => s.hotkeyStatus);
   const mcpClients = useAppStore((s) => s.mcpClients);
   const mcpSnippet = useAppStore((s) => s.mcpSnippet);
-  const license = useAppStore((s) => s.license);
-  const purchaseLinks = useAppStore((s) => s.purchaseLinks);
   const syncState = useAppStore((s) => s.syncState);
   const appVersion = useAppStore((s) => s.appVersion);
   const updateInfo = useAppStore((s) => s.updateInfo);
@@ -113,8 +107,6 @@ export function SettingsSheet() {
   const refreshMCPClients = useAppStore((s) => s.refreshMCPClients);
   const installMCPClient = useAppStore((s) => s.installMCPClient);
   const uninstallMCPClient = useAppStore((s) => s.uninstallMCPClient);
-  const activateLicense = useAppStore((s) => s.activateLicense);
-  const deactivateLicense = useAppStore((s) => s.deactivateLicense);
   const saveWebDAVConfig = useAppStore((s) => s.saveWebDAVConfig);
   const testWebDAVConnection = useAppStore((s) => s.testWebDAVConnection);
   const syncWebDAVNow = useAppStore((s) => s.syncWebDAVNow);
@@ -129,9 +121,6 @@ export function SettingsSheet() {
     null,
   );
   const [copiedSnippet, setCopiedSnippet] = useState(false);
-
-  const [licenseInput, setLicenseInput] = useState("");
-  const [activating, setActivating] = useState(false);
 
   const [davEnabled, setDavEnabled] = useState(settings.webdav?.enabled ?? false);
   const [davEndpoint, setDavEndpoint] = useState(settings.webdav?.endpoint ?? "");
@@ -150,15 +139,6 @@ export function SettingsSheet() {
     setDavPassword(settings.webdav?.password ?? "");
     setDavInterval(settings.webdav?.intervalMinutes ?? 5);
   }, [settings.webdav]);
-
-  const handleActivate = async () => {
-    const trimmed = licenseInput.trim();
-    if (!trimmed) return;
-    setActivating(true);
-    const ok = await activateLicense(trimmed);
-    setActivating(false);
-    if (ok) setLicenseInput("");
-  };
 
   const currentDavPayload = {
     enabled: davEnabled,
@@ -227,29 +207,12 @@ export function SettingsSheet() {
     { value: "bottom-right", label: t("settings.anchorBottomRight") },
   ];
 
-  const proBadge = !license.active ? (
-    <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-300">
-      <Crown className="h-2.5 w-2.5" />
-      {t("pro.badge")}
-    </span>
-  ) : null;
-
-  const purchaseUrl = locale === "en" ? purchaseLinks.en || purchaseLinks.zh : purchaseLinks.zh || purchaseLinks.en;
-
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[rgb(var(--surface-rgb))]">
       <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[rgb(var(--surface-rgb))] px-3 py-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs font-semibold text-[var(--text-primary)]">
-            {t("settings.title")}
-          </span>
-          {license.active && (
-            <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600">
-              <Crown className="h-2.5 w-2.5" />
-              {t("pro.badge")}
-            </span>
-          )}
-        </div>
+        <span className="text-xs font-semibold text-[var(--text-primary)]">
+          {t("settings.title")}
+        </span>
         <button
           type="button"
           onClick={() => setSettingsOpen(false)}
@@ -260,92 +223,6 @@ export function SettingsSheet() {
       </div>
 
       <div className="thin-scroll min-h-0 flex-1 space-y-4 overflow-y-auto bg-[rgb(var(--surface-rgb))] px-3 py-3 text-xs">
-        {/* Pro License Card */}
-        <section
-          className={`space-y-2.5 rounded-lg border p-2.5 ${
-            license.active
-              ? "border-amber-500/45 bg-amber-500/10"
-              : "border-[var(--border-subtle)] bg-[var(--panel-elevated)]"
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-              <Crown className="h-3.5 w-3.5 text-amber-500" />
-              <span>{license.active ? t("pro.activeTitle") : t("pro.freeTitle")}</span>
-            </div>
-            {license.active && (
-              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium text-emerald-500">
-                {license.expiresAt
-                  ? new Date(license.expiresAt * 1000).toLocaleDateString()
-                  : t("pro.lifetime")}
-              </span>
-            )}
-          </div>
-
-          {license.active ? (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
-                <span className="truncate font-mono">{license.email || license.maskedKey}</span>
-                {license.channel && (
-                  <span className="rounded bg-[var(--panel-hover)] px-1.5 py-0.5 uppercase text-[10px]">
-                    {license.channel}
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => void deactivateLicense()}
-                className="rounded-md bg-[var(--panel-hover)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-rose-500/20 hover:text-rose-500"
-              >
-                {t("pro.deactivate")}
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                {t("pro.freeDesc")}
-              </p>
-
-              {purchaseUrl && (
-                <button
-                  type="button"
-                  onClick={() => void openLink(purchaseUrl)}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] px-2.5 py-1.5 text-[11px] font-medium text-white hover:opacity-90"
-                >
-                  <ShoppingBag className="h-3.5 w-3.5" />
-                  <span>{t("pro.getPro")}</span>
-                  <ExternalLink className="h-3 w-3 opacity-80" />
-                </button>
-              )}
-
-              <p className="text-[10px] text-[var(--text-muted)]">{t("pro.howItWorks")}</p>
-
-              <div className="flex gap-1.5">
-                <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2 py-1 focus-within:border-[var(--accent)]">
-                  <KeyRound className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
-                  <input
-                    value={licenseInput}
-                    onChange={(e) => setLicenseInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") void handleActivate();
-                    }}
-                    placeholder={t("pro.keyPlaceholder")}
-                    className="min-w-0 flex-1 bg-transparent font-mono text-[11px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
-                  />
-                </div>
-                <button
-                  type="button"
-                  disabled={activating || !licenseInput.trim()}
-                  onClick={() => void handleActivate()}
-                  className="shrink-0 rounded-md bg-amber-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-amber-400 disabled:bg-[var(--panel-hover)] disabled:text-[var(--text-muted)]"
-                >
-                  {t("pro.activate")}
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-
         {/* Theme, Language & Opacity */}
         <section className="space-y-2">
           <div className="text-[11px] font-medium text-[var(--text-secondary)]">
@@ -567,12 +444,9 @@ export function SettingsSheet() {
 
         {/* WebDAV BYO Cloud Sync */}
         <section className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
-              <Cloud className="h-3.5 w-3.5" />
-              <span>{t("webdav.title")}</span>
-            </div>
-            {proBadge}
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
+            <Cloud className="h-3.5 w-3.5" />
+            <span>{t("webdav.title")}</span>
           </div>
 
           <p className="text-[10px] leading-relaxed text-[var(--text-muted)]">
@@ -758,7 +632,6 @@ export function SettingsSheet() {
             <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
               <Terminal className="h-3.5 w-3.5" />
               <span>{t("settings.mcpTitle")}</span>
-              {proBadge}
             </div>
             <button
               type="button"

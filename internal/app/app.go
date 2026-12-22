@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"sync"
 	"sync/atomic"
@@ -11,7 +10,6 @@ import (
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"pintodo/internal/domain"
-	"pintodo/internal/license"
 	"pintodo/internal/platform"
 	"pintodo/internal/reminder"
 	"pintodo/internal/storage"
@@ -44,26 +42,24 @@ type App struct {
 	appDir       string
 	settingsPath string
 
-	mu            sync.RWMutex
-	settings      domain.Settings
-	dataPath      string
-	warning       string
-	hotkeyStatus  platform.HotkeyResult
-	pendingActs   []platform.IPCAction
-	edgePreview   bool
-	ready         bool
-	licenseStatus license.Status
-	syncState     SyncState
-	updateInfo    *updater.UpdateInfo
+	mu           sync.RWMutex
+	settings     domain.Settings
+	dataPath     string
+	warning      string
+	hotkeyStatus platform.HotkeyResult
+	pendingActs  []platform.IPCAction
+	edgePreview  bool
+	ready        bool
+	syncState    SyncState
+	updateInfo   *updater.UpdateInfo
 
-	svc          *domain.Service
-	scheduler    *reminder.Scheduler
-	verifier     *license.Verifier
-	davClient    *syncer.WebDAVClient
-	updateCheck  *updater.Checker
-	syncStopCh   chan struct{}
-	syncResetCh  chan struct{}
-	quitting     atomic.Bool
+	svc         *domain.Service
+	scheduler   *reminder.Scheduler
+	davClient   *syncer.WebDAVClient
+	updateCheck *updater.Checker
+	syncStopCh  chan struct{}
+	syncResetCh chan struct{}
+	quitting    atomic.Bool
 }
 
 func New(deps Deps) *App {
@@ -86,32 +82,19 @@ func New(deps Deps) *App {
 	}
 
 	svc := domain.NewService(&ws, time.Now)
-	verifier := license.NewDefaultVerifier()
-	licStatus := license.FreeStatus()
-	if cfg.LicenseKey != "" {
-		if stLic, err := verifier.VerifyOffline(cfg.LicenseKey); err == nil {
-			licStatus = stLic
-		} else {
-			licStatus = stLic
-			licStatus.Error = err.Error()
-		}
-	}
-
 	a := &App{
-		deps:          deps,
-		store:         st,
-		appDir:        appDir,
-		settingsPath:  settingsPath,
-		settings:      cfg,
-		dataPath:      dataPath,
-		warning:       warn,
-		licenseStatus: licStatus,
-		svc:           svc,
-		verifier:      verifier,
-		davClient:     syncer.NewWebDAVClient(nil),
-		updateCheck:   updater.NewChecker(nil),
-		syncStopCh:    make(chan struct{}),
-		syncResetCh:   make(chan struct{}, 1),
+		deps:         deps,
+		store:        st,
+		appDir:       appDir,
+		settingsPath: settingsPath,
+		settings:     cfg,
+		dataPath:     dataPath,
+		warning:      warn,
+		svc:          svc,
+		davClient:    syncer.NewWebDAVClient(nil),
+		updateCheck:  updater.NewChecker(nil),
+		syncStopCh:   make(chan struct{}),
+		syncResetCh:  make(chan struct{}, 1),
 	}
 
 	a.scheduler = reminder.NewScheduler(svc, reminder.RealClock{}, deps.Notifier, func() {
@@ -238,21 +221,7 @@ func (a *App) DomReady(ctx context.Context) {
 		a.scheduler.TriggerCatchUp()
 	}()
 
-	// Re-validate online LemonSqueezy license keys in background if saved key isn't offline Ed25519.
-	if cfg.LicenseKey != "" && !a.isPro() && !hasOfflinePrefix(cfg.LicenseKey) {
-		go func(k string) {
-			ctxCheck, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-			defer cancel()
-			if stLic, err := a.verifier.Verify(ctxCheck, k); err == nil && stLic.Active {
-				a.mu.Lock()
-				a.licenseStatus = stLic
-				a.mu.Unlock()
-				a.emit(EventLicenseUpdated, stLic)
-			}
-		}(cfg.LicenseKey)
-	}
-
-	// Start background WebDAV auto-sync loop (only runs when Pro + WebDAV enabled + interval > 0).
+	// Start background WebDAV auto-sync loop (runs when WebDAV enabled + interval > 0).
 	go a.webdavSyncLoop()
 
 	// Check for newer GitHub releases once on startup (non-blocking).
@@ -493,26 +462,6 @@ func (a *App) resolveLocale(mode domain.LanguageMode) string {
 	}
 }
 
-func (a *App) isPro() bool {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	return a.licenseStatus.Active && a.licenseStatus.Tier == license.TierPro
-}
-
-func (a *App) requirePro(feature string) error {
-	if a.isPro() {
-		return nil
-	}
-	if a.resolveLocale(a.InitialSettings().Language) == "en" {
-		return fmt.Errorf("%w: %s requires PinTodo Pro", domain.ErrProRequired, feature)
-	}
-	return fmt.Errorf("%w：%s 需要激活 PinTodo Pro", domain.ErrProRequired, feature)
-}
-
-func hasOfflinePrefix(k string) bool {
-	return len(k) >= len(license.KeyPrefix) && k[:len(license.KeyPrefix)] == license.KeyPrefix
-}
-
 func (a *App) triggerSyncReset() {
 	select {
 	case a.syncResetCh <- struct{}{}:
@@ -542,9 +491,7 @@ func (a *App) webdavSyncLoop() {
 			timer.Stop()
 			continue
 		case <-timer.C:
-			if a.isPro() {
-				_, _ = a.SyncWebDAVNow()
-			}
+			_, _ = a.SyncWebDAVNow()
 		}
 	}
 }
