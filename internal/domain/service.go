@@ -169,6 +169,7 @@ func NormalizeWorkspace(data WorkspaceData, now time.Time) WorkspaceData {
 		if t.Reminder.LeadMinutes < 0 {
 			t.Reminder.LeadMinutes = 0
 		}
+		t.Reminder.RepeatMinutes = ClampRepeatMinutes(t.Reminder.RepeatMinutes)
 		if len(t.Links) > 0 {
 			seenLink := make(map[string]bool, len(t.Links))
 			links := make([]TaskLink, 0, len(t.Links))
@@ -189,9 +190,16 @@ func NormalizeWorkspace(data WorkspaceData, now time.Time) WorkspaceData {
 			}
 			t.Links = links
 		}
-		if t.Reminder.Enabled && t.DueAt != nil && t.Reminder.RemindAt == nil {
-			ra := t.DueAt.Add(-time.Duration(t.Reminder.LeadMinutes) * time.Minute)
-			t.Reminder.RemindAt = &ra
+		if t.Reminder.Enabled && t.Reminder.RemindAt == nil {
+			if t.DueAt != nil {
+				ra := t.DueAt.Add(-time.Duration(t.Reminder.LeadMinutes) * time.Minute)
+				t.Reminder.RemindAt = &ra
+			} else if t.Reminder.RepeatMinutes > 0 {
+				ra := now.Add(time.Duration(t.Reminder.RepeatMinutes) * time.Minute)
+				t.Reminder.RemindAt = &ra
+			} else {
+				t.Reminder.Enabled = false
+			}
 		}
 		if t.Recurrence != nil && (!t.Recurrence.Valid() || !t.Recurrence.IsActive()) {
 			t.Recurrence = nil
@@ -355,6 +363,29 @@ func (s *Service) SetListSortMode(listID string, mode SortMode) (TaskList, error
 	return s.data.Lists[idx], nil
 }
 
+func buildInitialReminder(enabled bool, leadMinutes, repeatMinutes int, dueAt *time.Time, now time.Time) Reminder {
+	if leadMinutes < 0 {
+		leadMinutes = 0
+	}
+	repeatMinutes = ClampRepeatMinutes(repeatMinutes)
+	canRemind := dueAt != nil || repeatMinutes > 0
+	rem := Reminder{
+		Enabled:       enabled && canRemind,
+		LeadMinutes:   leadMinutes,
+		RepeatMinutes: repeatMinutes,
+	}
+	if rem.Enabled {
+		var ra time.Time
+		if dueAt != nil {
+			ra = dueAt.Add(-time.Duration(rem.LeadMinutes) * time.Minute)
+		} else {
+			ra = now.Add(time.Duration(rem.RepeatMinutes) * time.Minute)
+		}
+		rem.RemindAt = &ra
+	}
+	return rem
+}
+
 func (s *Service) CreateTask(in CreateTaskInput) (Task, error) {
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
@@ -372,9 +403,6 @@ func (s *Service) CreateTask(in CreateTaskInput) (Task, error) {
 	}
 	if !in.AgentState.Valid() {
 		return Task{}, ErrInvalidAgentState
-	}
-	if in.LeadMinutes < 0 {
-		in.LeadMinutes = 0
 	}
 
 	s.mu.Lock()
@@ -406,14 +434,7 @@ func (s *Service) CreateTask(in CreateTaskInput) (Task, error) {
 		r := *in.Recurrence
 		recCopy = &r
 	}
-	rem := Reminder{
-		Enabled:     in.ReminderEnabled && dueCopy != nil,
-		LeadMinutes: in.LeadMinutes,
-	}
-	if rem.Enabled && dueCopy != nil {
-		ra := dueCopy.Add(-time.Duration(rem.LeadMinutes) * time.Minute)
-		rem.RemindAt = &ra
-	}
+	rem := buildInitialReminder(in.ReminderEnabled, in.LeadMinutes, in.RepeatMinutes, dueCopy, now)
 
 	task := Task{
 		ID:          uuid.NewString(),
@@ -498,14 +519,7 @@ func (s *Service) BatchCreateTasks(inputs []CreateTaskInput) ([]Task, error) {
 			r := *in.Recurrence
 			recCopy = &r
 		}
-		rem := Reminder{
-			Enabled:     in.ReminderEnabled && dueCopy != nil,
-			LeadMinutes: in.LeadMinutes,
-		}
-		if rem.Enabled && dueCopy != nil {
-			ra := dueCopy.Add(-time.Duration(rem.LeadMinutes) * time.Minute)
-			rem.RemindAt = &ra
-		}
+		rem := buildInitialReminder(in.ReminderEnabled, in.LeadMinutes, in.RepeatMinutes, dueCopy, now)
 		task := Task{
 			ID:          uuid.NewString(),
 			ListID:      listID,
@@ -577,6 +591,8 @@ func (s *Service) UpdateTask(taskID string, in UpdateTaskInput) (Task, error) {
 	}
 
 	scheduleChanged := false
+	dueChanged := false
+	leadChanged := false
 	if in.DueAtSet {
 		if in.DueAt == nil {
 			t.DueAt = nil
@@ -585,6 +601,7 @@ func (s *Service) UpdateTask(taskID string, in UpdateTaskInput) (Task, error) {
 			t.DueAt = &d
 		}
 		scheduleChanged = true
+		dueChanged = true
 	}
 	if in.ReminderEnabled != nil {
 		t.Reminder.Enabled = *in.ReminderEnabled
@@ -597,23 +614,44 @@ func (s *Service) UpdateTask(taskID string, in UpdateTaskInput) (Task, error) {
 		}
 		t.Reminder.LeadMinutes = lm
 		scheduleChanged = true
+		leadChanged = true
+	}
+	if in.RepeatMinutes != nil {
+		t.Reminder.RepeatMinutes = ClampRepeatMinutes(*in.RepeatMinutes)
+		scheduleChanged = true
 	}
 
+	now := s.now()
 	if scheduleChanged {
-		if !t.Reminder.Enabled || t.DueAt == nil {
+		canRemind := t.DueAt != nil || t.Reminder.RepeatMinutes > 0
+		if !t.Reminder.Enabled || !canRemind {
 			t.Reminder.Enabled = false
 			t.Reminder.RemindAt = nil
 			t.Reminder.NotifiedAt = nil
 			t.Reminder.SnoozedUntil = nil
-		} else {
+		} else if t.DueAt != nil {
 			ra := t.DueAt.Add(-time.Duration(t.Reminder.LeadMinutes) * time.Minute)
-			t.Reminder.RemindAt = &ra
+			if dueChanged || leadChanged || t.Reminder.NotifiedAt == nil || ra.After(now) {
+				t.Reminder.RemindAt = &ra
+				t.Reminder.NotifiedAt = nil
+				t.Reminder.SnoozedUntil = nil
+			} else if t.Reminder.RepeatMinutes > 0 {
+				next := now.Add(time.Duration(t.Reminder.RepeatMinutes) * time.Minute)
+				t.Reminder.RemindAt = &next
+				t.Reminder.SnoozedUntil = nil
+			} else {
+				t.Reminder.RemindAt = &ra
+				t.Reminder.SnoozedUntil = nil
+			}
+		} else {
+			next := now.Add(time.Duration(t.Reminder.RepeatMinutes) * time.Minute)
+			t.Reminder.RemindAt = &next
 			t.Reminder.NotifiedAt = nil
 			t.Reminder.SnoozedUntil = nil
 		}
 	}
 
-	t.UpdatedAt = s.now()
+	t.UpdatedAt = now
 	s.data.Tasks[idx] = t
 	return cloneTask(t), nil
 }
@@ -644,6 +682,13 @@ func (s *Service) SetTaskCompleted(taskID string, completed bool) (Task, error) 
 		t.AgentState = AgentStateNone
 	} else {
 		t.CompletedAt = nil
+		// Re-arm standalone interval reminders cleanly from now when restored.
+		if wasCompleted && t.DueAt == nil && t.Reminder.Enabled && t.Reminder.RepeatMinutes > 0 {
+			next := now.Add(time.Duration(t.Reminder.RepeatMinutes) * time.Minute)
+			t.Reminder.RemindAt = &next
+			t.Reminder.NotifiedAt = nil
+			t.Reminder.SnoozedUntil = nil
+		}
 	}
 	// Subtasks keep their individual checked states intact for lossless undo.
 	t.UpdatedAt = now
@@ -678,8 +723,9 @@ func (s *Service) SetTaskCompleted(taskID string, completed bool) (Task, error) 
 			}
 		}
 		rem := Reminder{
-			Enabled:     t.Reminder.Enabled,
-			LeadMinutes: t.Reminder.LeadMinutes,
+			Enabled:       t.Reminder.Enabled,
+			LeadMinutes:   t.Reminder.LeadMinutes,
+			RepeatMinutes: t.Reminder.RepeatMinutes,
 		}
 		if rem.Enabled {
 			ra := nextDue.Add(-time.Duration(rem.LeadMinutes) * time.Minute)
@@ -1187,9 +1233,14 @@ func (s *Service) MarkTasksNotified(taskIDs []string, at time.Time) bool {
 		if !targets[t.ID] || t.Completed {
 			continue
 		}
-		if t.Reminder.NotifiedAt == nil {
+		if t.Reminder.HasPending() {
 			n := at
 			t.Reminder.NotifiedAt = &n
+			t.Reminder.SnoozedUntil = nil
+			if t.Reminder.RepeatMinutes > 0 {
+				next := at.Add(time.Duration(t.Reminder.RepeatMinutes) * time.Minute)
+				t.Reminder.RemindAt = &next
+			}
 			t.UpdatedAt = at
 			changed = true
 		}

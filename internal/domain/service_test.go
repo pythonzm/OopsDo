@@ -381,3 +381,145 @@ func TestDeriveLinkLabelForDeveloperURIs(t *testing.T) {
 		t.Fatalf("unexpected obsidian label: %q", got)
 	}
 }
+
+func TestStandaloneIntervalReminderLifecycle(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	svc := NewService(nil, func() time.Time { return now })
+	listID := svc.Snapshot().ActiveListID
+
+	task, err := svc.CreateTask(CreateTaskInput{
+		ListID:          listID,
+		Title:           "喝水",
+		ReminderEnabled: true,
+		RepeatMinutes:   5,
+	})
+	if err != nil {
+		t.Fatalf("CreateTask failed: %v", err)
+	}
+	if task.DueAt != nil {
+		t.Fatalf("expected nil DueAt for standalone interval task, got %v", task.DueAt)
+	}
+	wantFirst := now.Add(5 * time.Minute)
+	if !task.Reminder.Enabled || task.Reminder.RepeatMinutes != 5 || task.Reminder.RemindAt == nil || !task.Reminder.RemindAt.Equal(wantFirst) {
+		t.Fatalf("unexpected standalone reminder: %+v", task.Reminder)
+	}
+	if !task.Reminder.HasPending() {
+		t.Fatalf("expected HasPending=true")
+	}
+
+	// RescheduleOverdue must NOT touch standalone interval tasks.
+	now = now.Add(5 * time.Minute)
+	if n, err := svc.RescheduleOverdue(listID, "today"); err != nil || n != 0 {
+		t.Fatalf("expected 0 overdue rescheduled, got n=%d err=%v", n, err)
+	}
+
+	// First fire advances RemindAt by RepeatMinutes while recording NotifiedAt.
+	if !svc.MarkTasksNotified([]string{task.ID}, now) {
+		t.Fatalf("expected MarkTasksNotified to report change")
+	}
+	afterFire, _ := svc.FindTask(task.ID)
+	wantSecond := now.Add(5 * time.Minute)
+	if afterFire.Reminder.NotifiedAt == nil || !afterFire.Reminder.NotifiedAt.Equal(now) {
+		t.Fatalf("expected NotifiedAt=%v, got %v", now, afterFire.Reminder.NotifiedAt)
+	}
+	if afterFire.Reminder.RemindAt == nil || !afterFire.Reminder.RemindAt.Equal(wantSecond) {
+		t.Fatalf("expected RemindAt=%v, got %v", wantSecond, afterFire.Reminder.RemindAt)
+	}
+	if !afterFire.Reminder.HasPending() {
+		t.Fatalf("expected HasPending=true after repeat advance")
+	}
+
+	// Update interval to 15m -> RemindAt moves to now+15m.
+	rm15 := 15
+	updated, err := svc.UpdateTask(task.ID, UpdateTaskInput{RepeatMinutes: &rm15})
+	if err != nil {
+		t.Fatalf("UpdateTask failed: %v", err)
+	}
+	if updated.Reminder.RemindAt == nil || !updated.Reminder.RemindAt.Equal(now.Add(15*time.Minute)) {
+		t.Fatalf("expected RemindAt=%v, got %v", now.Add(15*time.Minute), updated.Reminder.RemindAt)
+	}
+
+	// Complete and restore 1 hour later -> RemindAt re-arms from restore time, not stale past time.
+	if _, err := svc.SetTaskCompleted(task.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(1 * time.Hour)
+	restored, err := svc.SetTaskCompleted(task.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored.Reminder.RemindAt == nil || !restored.Reminder.RemindAt.Equal(now.Add(15*time.Minute)) {
+		t.Fatalf("expected restored standalone task RemindAt=%v, got %v", now.Add(15*time.Minute), restored.Reminder.RemindAt)
+	}
+}
+
+func TestNaggingReminderTransitionsAndRecurrenceCarryover(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	svc := NewService(nil, func() time.Time { return now })
+	listID := svc.Snapshot().ActiveListID
+
+	due := now.Add(10 * time.Minute)
+	task, err := svc.CreateTask(CreateTaskInput{
+		ListID:          listID,
+		Title:           "提交周报",
+		DueAt:           &due,
+		Recurrence:      &RecurrenceRule{Type: RecurrenceDaily},
+		ReminderEnabled: true,
+		LeadMinutes:     0,
+		RepeatMinutes:   5,
+	})
+	if err != nil {
+		t.Fatalf("CreateTask failed: %v", err)
+	}
+	if task.Reminder.RemindAt == nil || !task.Reminder.RemindAt.Equal(due) {
+		t.Fatalf("expected initial RemindAt=%v, got %v", due, task.Reminder.RemindAt)
+	}
+
+	// Fire at due time -> RemindAt moves to due+5m.
+	now = due
+	svc.MarkTasksNotified([]string{task.ID}, now)
+	fired, _ := svc.FindTask(task.ID)
+	if fired.Reminder.RemindAt == nil || !fired.Reminder.RemindAt.Equal(due.Add(5*time.Minute)) {
+		t.Fatalf("expected nagging RemindAt=%v, got %v", due.Add(5*time.Minute), fired.Reminder.RemindAt)
+	}
+
+	// Disabling nagging (repeatMinutes=0) on an already-notified overdue task suppresses further alerts.
+	now = due.Add(2 * time.Minute)
+	rm0 := 0
+	stopped, err := svc.UpdateTask(task.ID, UpdateTaskInput{RepeatMinutes: &rm0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stopped.Reminder.HasPending() {
+		t.Fatalf("expected HasPending=false after disabling repeat on already-notified task: %+v", stopped.Reminder)
+	}
+
+	// Re-enabling repeatMinutes=5 on already-notified overdue task schedules now+5m (not immediate stale due).
+	rm5 := 5
+	rearmed, err := svc.UpdateTask(task.ID, UpdateTaskInput{RepeatMinutes: &rm5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rearmed.Reminder.RemindAt == nil || !rearmed.Reminder.RemindAt.Equal(now.Add(5*time.Minute)) {
+		t.Fatalf("expected rearmed nagging RemindAt=%v, got %v", now.Add(5*time.Minute), rearmed.Reminder.RemindAt)
+	}
+
+	// Completing recurring task carries RepeatMinutes to the spawned next occurrence.
+	if _, err := svc.SetTaskCompleted(task.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	view, _ := svc.GetListView(listID)
+	if len(view.Active) != 1 || view.Active[0].Reminder.RepeatMinutes != 5 {
+		t.Fatalf("expected spawned recurrence to preserve RepeatMinutes=5, got %+v", view.Active)
+	}
+
+	// Clearing DueAt while RepeatMinutes > 0 converts cleanly into standalone interval reminder.
+	nextID := view.Active[0].ID
+	standalone, err := svc.UpdateTask(nextID, UpdateTaskInput{DueAtSet: true, DueAt: nil})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !standalone.Reminder.Enabled || standalone.Reminder.RemindAt == nil || !standalone.Reminder.RemindAt.Equal(now.Add(5*time.Minute)) {
+		t.Fatalf("expected standalone interval transition when clearing DueAt with repeatMinutes>0, got %+v", standalone.Reminder)
+	}
+}

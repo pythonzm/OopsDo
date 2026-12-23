@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bell, CalendarClock, Plus, Sparkles, X } from "lucide-react";
+import { Bell, BellRing, CalendarClock, Plus, Sparkles, X } from "lucide-react";
 import { useT } from "../lib/i18n";
 import { parseMultiLinePaste, parseNaturalDate } from "../lib/naturalDate";
 import { fromLocalDateTimeInput, toLocalDateTimeInput } from "../lib/sortTasks";
@@ -16,6 +16,7 @@ const PRIORITY_DOT: Record<Priority, string> = {
   medium: "bg-amber-400",
   low: "bg-slate-400",
 };
+const REPEAT_PRESETS = [5, 10, 15, 30, 60];
 
 export function QuickAddBar({ listId }: QuickAddBarProps) {
   const { t, locale } = useT();
@@ -28,6 +29,8 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
   const [priority, setPriority] = useState<Priority>("medium");
   const [dueLocal, setDueLocal] = useState("");
   const [remind, setRemind] = useState(true);
+  const [repeatMinutes, setRepeatMinutes] = useState(0);
+  const [customRepeatMode, setCustomRepeatMode] = useState(false);
   const [showSchedule, setShowSchedule] = useState(false);
   const [ignoreNlpText, setIgnoreNlpText] = useState<string | null>(null);
 
@@ -39,12 +42,12 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
   }, [focusTick]);
 
   const nlpMatch = useMemo(() => {
-    if (dueLocal) return null;
+    if (dueLocal || repeatMinutes > 0) return null;
     const parsed = parseNaturalDate(title, new Date(), locale);
     if (!parsed) return null;
     if (ignoreNlpText === parsed.matchedText) return null;
     return parsed;
-  }, [title, dueLocal, ignoreNlpText, locale]);
+  }, [title, dueLocal, repeatMinutes, ignoreNlpText, locale]);
 
   const priorityLabel =
     priority === "high"
@@ -89,11 +92,28 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
         dueAt: parsed ? parsed.dueAt : null,
         reminderEnabled: Boolean(parsed),
         leadMinutes: 0,
+        repeatMinutes: parsed?.repeatMinutes ?? 0,
       };
     });
     await batchCreateTasks(inputs);
     setTitle("");
     setIgnoreNlpText(null);
+  };
+
+  const handleRepeatSelect = (raw: string) => {
+    if (raw === "custom") {
+      setCustomRepeatMode(true);
+      const next = repeatMinutes > 0 ? repeatMinutes : 5;
+      setRepeatMinutes(next);
+      setRemind(true);
+      return;
+    }
+    const mins = Number(raw) || 0;
+    setCustomRepeatMode(false);
+    setRepeatMinutes(mins);
+    if (mins > 0) {
+      setRemind(true);
+    }
   };
 
   const submit = async () => {
@@ -102,8 +122,10 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
 
     let finalTitle = trimmed;
     let dueIso = fromLocalDateTimeInput(dueLocal);
-    if (!dueIso && nlpMatch) {
+    let finalRepeat = repeatMinutes;
+    if (!dueIso && finalRepeat === 0 && nlpMatch) {
       dueIso = nlpMatch.dueAt;
+      finalRepeat = nlpMatch.repeatMinutes ?? 0;
       finalTitle = nlpMatch.cleanTitle;
     }
 
@@ -113,11 +135,14 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
       priority,
       notes: "",
       dueAt: dueIso,
-      reminderEnabled: Boolean(dueIso && remind),
+      reminderEnabled: Boolean((dueIso || finalRepeat > 0) && remind),
       leadMinutes: 0,
+      repeatMinutes: finalRepeat,
     });
     setTitle("");
     setDueLocal("");
+    setRepeatMinutes(0);
+    setCustomRepeatMode(false);
     setPriority("medium");
     setShowSchedule(false);
     setIgnoreNlpText(null);
@@ -161,7 +186,7 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
           onClick={() => setShowSchedule((v) => !v)}
           title={t("quickAdd.scheduleTitle")}
           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors ${
-            dueLocal || showSchedule || nlpMatch
+            dueLocal || repeatMinutes > 0 || showSchedule || nlpMatch
               ? "bg-[var(--accent-soft)] text-[var(--accent)]"
               : "text-[var(--text-secondary)] hover:bg-[var(--panel-hover)]"
           }`}
@@ -185,7 +210,7 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
           <div className="flex min-w-0 items-center gap-1.5">
             <Sparkles className="h-3 w-3 shrink-0" />
             <span className="truncate">
-              {t("quickAdd.autoDue")}
+              {nlpMatch.repeatMinutes ? t("quickAdd.autoInterval") : t("quickAdd.autoDue")}
               <strong>{nlpMatch.displayLabel}</strong>
               {nlpMatch.cleanTitle !== title.trim() && (
                 <span className="ml-1 opacity-80">
@@ -206,54 +231,107 @@ export function QuickAddBar({ listId }: QuickAddBarProps) {
       )}
 
       {showSchedule && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded-lg bg-[var(--panel-elevated)] px-2 py-1.5 text-[11px]">
-          <button
-            type="button"
-            onClick={() => setQuickDue(30)}
-            className="rounded bg-[var(--panel-hover)] px-1.5 py-0.5 hover:text-[var(--accent)]"
-          >
-            {t("quickAdd.in30m")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setQuickDue(undefined, "today18")}
-            className="rounded bg-[var(--panel-hover)] px-1.5 py-0.5 hover:text-[var(--accent)]"
-          >
-            {t("quickAdd.today18")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setQuickDue(undefined, "tomorrow9")}
-            className="rounded bg-[var(--panel-hover)] px-1.5 py-0.5 hover:text-[var(--accent)]"
-          >
-            {t("quickAdd.tomorrow9")}
-          </button>
-          <input
-            type="datetime-local"
-            value={dueLocal}
-            onChange={(e) => setDueLocal(e.target.value)}
-            className="min-w-[140px] flex-1 rounded border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 text-[11px] outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => setRemind((r) => !r)}
-            className={`flex items-center gap-1 rounded px-1.5 py-0.5 ${
-              remind ? "bg-[var(--accent-soft)] text-[var(--accent)]" : "text-[var(--text-muted)]"
-            }`}
-            title={t("quickAdd.remindTitle")}
-          >
-            <Bell className="h-3 w-3" />
-            <span>{remind ? t("quickAdd.remindOn") : t("quickAdd.remindOff")}</span>
-          </button>
-          {dueLocal && (
+        <div className="mt-1.5 space-y-1.5 rounded-lg bg-[var(--panel-elevated)] px-2 py-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setDueLocal("")}
-              className="text-[var(--text-muted)] hover:text-rose-400"
+              onClick={() => setQuickDue(30)}
+              className="rounded bg-[var(--panel-hover)] px-1.5 py-0.5 hover:text-[var(--accent)]"
             >
-              {t("common.clear")}
+              {t("quickAdd.in30m")}
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setQuickDue(undefined, "today18")}
+              className="rounded bg-[var(--panel-hover)] px-1.5 py-0.5 hover:text-[var(--accent)]"
+            >
+              {t("quickAdd.today18")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuickDue(undefined, "tomorrow9")}
+              className="rounded bg-[var(--panel-hover)] px-1.5 py-0.5 hover:text-[var(--accent)]"
+            >
+              {t("quickAdd.tomorrow9")}
+            </button>
+            <input
+              type="datetime-local"
+              value={dueLocal}
+              onChange={(e) => setDueLocal(e.target.value)}
+              className="min-w-[140px] flex-1 rounded border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 text-[11px] outline-none"
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1">
+              <BellRing className="h-3 w-3 text-[var(--text-secondary)]" />
+              <span className="text-[10px] text-[var(--text-secondary)]">
+                {t("quickAdd.repeatLabel")}
+              </span>
+              <select
+                value={
+                  customRepeatMode || (repeatMinutes > 0 && !REPEAT_PRESETS.includes(repeatMinutes))
+                    ? "custom"
+                    : String(repeatMinutes)
+                }
+                onChange={(e) => handleRepeatSelect(e.target.value)}
+                className="rounded border border-[var(--border-subtle)] bg-[var(--select-bg)] px-1.5 py-0.5 text-[11px] text-[var(--text-primary)] outline-none"
+              >
+                <option value="0">{t("quickAdd.repeatNone")}</option>
+                {REPEAT_PRESETS.map((m) => (
+                  <option key={m} value={String(m)}>
+                    {m === 60 ? t("detail.repeatEveryHour") : t("detail.repeatEveryMin", { minutes: m })}
+                  </option>
+                ))}
+                <option value="custom">{t("quickAdd.repeatCustom")}</option>
+              </select>
+              {(customRepeatMode ||
+                (repeatMinutes > 0 && !REPEAT_PRESETS.includes(repeatMinutes))) && (
+                <div className="flex items-center gap-0.5">
+                  <input
+                    type="number"
+                    min={1}
+                    max={1440}
+                    value={repeatMinutes || 5}
+                    onChange={(e) => {
+                      const v = Math.max(1, Math.min(1440, Math.round(Number(e.target.value) || 1)));
+                      setRepeatMinutes(v);
+                      setRemind(true);
+                    }}
+                    className="w-12 rounded border border-[var(--border-subtle)] bg-transparent px-1 py-0.5 text-center font-mono text-[11px] outline-none focus:border-[var(--accent)]"
+                  />
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    {t("quickAdd.repeatMinUnit")}
+                  </span>
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setRemind((r) => !r)}
+                className={`flex items-center gap-1 rounded px-1.5 py-0.5 ${
+                  remind ? "bg-[var(--accent-soft)] text-[var(--accent)]" : "text-[var(--text-muted)]"
+                }`}
+                title={t("quickAdd.remindTitle")}
+              >
+                <Bell className="h-3 w-3" />
+                <span>{remind ? t("quickAdd.remindOn") : t("quickAdd.remindOff")}</span>
+              </button>
+              {(dueLocal || repeatMinutes > 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDueLocal("");
+                    setRepeatMinutes(0);
+                    setCustomRepeatMode(false);
+                  }}
+                  className="text-[var(--text-muted)] hover:text-rose-400"
+                >
+                  {t("common.clear")}
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

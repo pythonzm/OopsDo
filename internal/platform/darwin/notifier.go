@@ -61,6 +61,13 @@ func (n *Notifier) NotifyTask(task domain.Task, listName string) error {
 			subtitle = fmt.Sprintf("%s · 截止 %s", subtitle, dueStr)
 		}
 	}
+	if task.Reminder.RepeatMinutes > 0 {
+		if isEn {
+			subtitle = fmt.Sprintf("%s · Every %dm", subtitle, task.Reminder.RepeatMinutes)
+		} else {
+			subtitle = fmt.Sprintf("%s · 每 %d 分钟提醒", subtitle, task.Reminder.RepeatMinutes)
+		}
+	}
 	return postMacNotification("OopsDo", subtitle, task.Title)
 }
 

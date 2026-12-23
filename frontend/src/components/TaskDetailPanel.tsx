@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Bell,
+  BellRing,
   Bot,
   Check,
   Clock,
@@ -13,9 +14,11 @@ import {
   X,
 } from "lucide-react";
 import { useT } from "../lib/i18n";
-import { fromLocalDateTimeInput, toLocalDateTimeInput } from "../lib/sortTasks";
+import { formatTimeShort, fromLocalDateTimeInput, toLocalDateTimeInput } from "../lib/sortTasks";
 import { useAppStore } from "../store/useAppStore";
 import type { Priority, RecurrenceType, Task } from "../types";
+
+const REPEAT_PRESETS = [5, 10, 15, 30, 60];
 
 interface TaskDetailPanelProps {
   task: Task;
@@ -38,6 +41,10 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
   const [notes, setNotes] = useState(task.notes);
   const [dueLocal, setDueLocal] = useState(toLocalDateTimeInput(task.dueAt));
   const [intervalDays, setIntervalDays] = useState(task.recurrence?.intervalDays || 2);
+  const [customRepeat, setCustomRepeat] = useState(task.reminder.repeatMinutes || 5);
+  const [customRepeatMode, setCustomRepeatMode] = useState(
+    Boolean(task.reminder.repeatMinutes && !REPEAT_PRESETS.includes(task.reminder.repeatMinutes)),
+  );
   const [newSubTitle, setNewSubTitle] = useState("");
   const [newLinkTarget, setNewLinkTarget] = useState("");
 
@@ -48,7 +55,23 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
     if (task.recurrence?.intervalDays && task.recurrence.intervalDays > 0) {
       setIntervalDays(task.recurrence.intervalDays);
     }
-  }, [task.id, task.title, task.notes, task.dueAt, task.recurrence?.intervalDays]);
+    const rm = task.reminder.repeatMinutes ?? 0;
+    if (rm > 0) {
+      setCustomRepeat(rm);
+      if (!REPEAT_PRESETS.includes(rm)) {
+        setCustomRepeatMode(true);
+      }
+    } else {
+      setCustomRepeatMode(false);
+    }
+  }, [
+    task.id,
+    task.title,
+    task.notes,
+    task.dueAt,
+    task.recurrence?.intervalDays,
+    task.reminder.repeatMinutes,
+  ]);
 
   const commitTitle = () => {
     const trimmed = title.trim();
@@ -68,11 +91,50 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
   const handleDueChange = (val: string) => {
     setDueLocal(val);
     const iso = fromLocalDateTimeInput(val);
+    const hasRepeat = (task.reminder.repeatMinutes ?? 0) > 0;
     void updateTask(task.id, {
       dueAtSet: true,
       dueAt: iso,
-      reminderEnabled: iso ? task.reminder.enabled || true : false,
+      reminderEnabled: iso ? true : Boolean(task.reminder.enabled && hasRepeat),
     });
+  };
+
+  const handleToggleReminder = (checked: boolean) => {
+    if (!checked) {
+      void updateTask(task.id, { reminderEnabled: false });
+      return;
+    }
+    if (task.dueAt) {
+      void updateTask(task.id, { reminderEnabled: true });
+      return;
+    }
+    const mins = Math.max(1, Math.min(1440, task.reminder.repeatMinutes || customRepeat || 5));
+    setCustomRepeat(mins);
+    void updateTask(task.id, { reminderEnabled: true, repeatMinutes: mins });
+  };
+
+  const handleRepeatSelect = (raw: string) => {
+    if (raw === "custom") {
+      setCustomRepeatMode(true);
+      const mins = Math.max(1, Math.min(1440, customRepeat || 5));
+      setCustomRepeat(mins);
+      void updateTask(task.id, { reminderEnabled: true, repeatMinutes: mins });
+      return;
+    }
+    setCustomRepeatMode(false);
+    const mins = Number(raw) || 0;
+    if (mins > 0) {
+      setCustomRepeat(mins);
+      void updateTask(task.id, { reminderEnabled: true, repeatMinutes: mins });
+    } else {
+      void updateTask(task.id, { repeatMinutes: 0 });
+    }
+  };
+
+  const handleCustomRepeatChange = (raw: string) => {
+    const parsed = Math.max(1, Math.min(1440, Math.round(Number(raw) || 1)));
+    setCustomRepeat(parsed);
+    void updateTask(task.id, { reminderEnabled: true, repeatMinutes: parsed });
   };
 
   const handleRecurrenceChange = (val: RecurrenceType) => {
@@ -250,22 +312,21 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
           </div>
         </div>
 
-        {task.dueAt && (
-          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+        {/* Reminder: one-shot / nagging (with dueAt) OR standalone interval (without dueAt) */}
+        <div className="space-y-1.5 border-t border-[var(--border-subtle)]/50 pt-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
             <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
               <input
                 type="checkbox"
                 checked={task.reminder.enabled}
-                onChange={(e) =>
-                  void updateTask(task.id, { reminderEnabled: e.target.checked })
-                }
+                onChange={(e) => handleToggleReminder(e.target.checked)}
                 className="accent-sky-400"
               />
               <Bell className="h-3 w-3" />
               <span>{t("detail.reminder")}</span>
             </label>
 
-            {task.reminder.enabled && (
+            {task.reminder.enabled && task.dueAt && (
               <div className="flex items-center gap-1.5">
                 <select
                   value={task.reminder.leadMinutes}
@@ -290,8 +351,85 @@ export function TaskDetailPanel({ task }: TaskDetailPanelProps) {
                 </button>
               </div>
             )}
+
+            {task.reminder.enabled && !task.dueAt && (
+              <button
+                type="button"
+                onClick={() => void snoozeTask(task.id, 10)}
+                title={t("detail.snooze10Title")}
+                className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] text-[var(--accent)] hover:opacity-90"
+              >
+                {t("detail.snooze10")}
+              </button>
+            )}
           </div>
-        )}
+
+          {task.reminder.enabled && (() => {
+            const currentRepeat = task.reminder.repeatMinutes ?? 0;
+            const showCustomInput =
+              customRepeatMode || (currentRepeat > 0 && !REPEAT_PRESETS.includes(currentRepeat));
+            const selectVal = showCustomInput ? "custom" : String(currentRepeat);
+            const nextTimeStr = formatTimeShort(task.reminder.remindAt);
+
+            return (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                    <BellRing className="h-3 w-3" />
+                    <span>
+                      {task.dueAt ? t("detail.repeatNagging") : t("detail.repeatInterval")}
+                    </span>
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <select
+                      value={selectVal}
+                      onChange={(e) => handleRepeatSelect(e.target.value)}
+                      className="rounded border border-[var(--border-subtle)] bg-[var(--select-bg)] px-1.5 py-0.5 text-[11px] text-[var(--text-primary)] outline-none"
+                    >
+                      {task.dueAt && <option value="0">{t("detail.repeatOnce")}</option>}
+                      {REPEAT_PRESETS.map((m) => (
+                        <option key={m} value={String(m)}>
+                          {m === 60
+                            ? t("detail.repeatEveryHour")
+                            : t("detail.repeatEveryMin", { minutes: m })}
+                        </option>
+                      ))}
+                      <option value="custom">{t("detail.repeatCustom")}</option>
+                    </select>
+                    {showCustomInput && (
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={1}
+                          max={1440}
+                          value={customRepeat}
+                          onChange={(e) => handleCustomRepeatChange(e.target.value)}
+                          className="w-12 rounded border border-[var(--border-subtle)] bg-transparent px-1 py-0.5 text-center font-mono text-[11px] outline-none focus:border-[var(--accent)]"
+                        />
+                        <span className="text-[10px] text-[var(--text-muted)]">
+                          {t("detail.repeatMinUnit")}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {(currentRepeat > 0 || !task.dueAt) && (
+                  <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--text-muted)]">
+                    <span className="truncate">
+                      {!task.dueAt ? t("detail.intervalHint") : ""}
+                    </span>
+                    {nextTimeStr && (
+                      <span className="shrink-0 font-mono text-[var(--accent)]">
+                        {t("detail.nextRemindAt", { time: nextTimeStr })}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+        </div>
       </div>
 
       {/* Links & Local File Attachments */}

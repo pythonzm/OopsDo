@@ -86,6 +86,7 @@ export interface Subtask {
 export interface Reminder {
   enabled: boolean;
   leadMinutes: number;
+  repeatMinutes?: number;
   remindAt?: string | null;
   notifiedAt?: string | null;
   snoozedUntil?: string | null;
@@ -191,6 +192,7 @@ export interface CreateTaskInput {
   recurrence?: RecurrenceRule | null;
   reminderEnabled: boolean;
   leadMinutes: number;
+  repeatMinutes?: number;
   agentState?: AgentState;
   agentSource?: string;
 }
@@ -205,6 +207,7 @@ export interface UpdateTaskInput {
   recurrence?: RecurrenceRule | null;
   reminderEnabled?: boolean;
   leadMinutes?: number;
+  repeatMinutes?: number;
   agentStateSet?: boolean;
   agentState?: AgentState;
   agentSource?: string;

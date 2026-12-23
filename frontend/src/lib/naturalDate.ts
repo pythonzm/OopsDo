@@ -1,5 +1,6 @@
 export interface ParsedNaturalDate {
-  dueAt: string; // ISO string
+  dueAt: string | null; // ISO string, or null for standalone interval reminders
+  repeatMinutes?: number; // >0 for standalone interval reminders (e.g. "每5分钟", "every 10m")
   matchedText: string;
   cleanTitle: string;
   displayLabel: string;
@@ -96,6 +97,51 @@ export function parseNaturalDate(
 ): ParsedNaturalDate | null {
   const raw = input.trim();
   if (raw.length < 2) return null;
+
+  // 0a. Standalone interval in Chinese: "每5分钟 喝水" / "每隔半小时 远眺" / "每1小时 活动"
+  const intZh = raw.match(/每(?:隔)?\s*(?:(\d+(?:\.\d+)?)\s*(?:分钟|分|小时|时)|半小时)/);
+  if (intZh) {
+    let mins = 30;
+    if (!intZh[0].includes("半小时")) {
+      const val = parseFloat(intZh[1]);
+      const isHours = intZh[0].includes("小时") || intZh[0].includes("时");
+      mins = Math.round(isHours ? val * 60 : val);
+    }
+    if (mins >= 1) {
+      const clamped = Math.min(1440, mins);
+      const displayLabel =
+        locale === "en" ? `Every ${clamped}m` : `每 ${clamped} 分钟`;
+      return {
+        dueAt: null,
+        repeatMinutes: clamped,
+        matchedText: intZh[0],
+        cleanTitle: stripMatch(raw, intZh),
+        displayLabel,
+      };
+    }
+  }
+
+  // 0b. Standalone interval in English: "every 5m drink water" / "every 2 hours stretch"
+  const intEn = raw.match(
+    /\bevery\s+(\d+(?:\.\d+)?)\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours)\b/i,
+  );
+  if (intEn) {
+    const val = parseFloat(intEn[1]);
+    const unit = intEn[2].toLowerCase();
+    const mins = unit.startsWith("h") ? Math.round(val * 60) : Math.round(val);
+    if (mins >= 1) {
+      const clamped = Math.min(1440, mins);
+      const displayLabel =
+        locale === "en" ? `Every ${clamped}m` : `每 ${clamped} 分钟`;
+      return {
+        dueAt: null,
+        repeatMinutes: clamped,
+        matchedText: intEn[0],
+        cleanTitle: stripMatch(raw, intEn),
+        displayLabel,
+      };
+    }
+  }
 
   // 1. Relative Chinese duration: "30分钟后" / "半小时后" / "2小时后"
   const relZh = raw.match(/(?:(\d+(?:\.\d+)?)\s*(?:分钟|分|小时|时)|半小时)(?:之)?后/);

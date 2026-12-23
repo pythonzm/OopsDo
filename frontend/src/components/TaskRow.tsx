@@ -2,6 +2,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
   Bell,
+  BellRing,
   Bot,
   Check,
   FileText,
@@ -12,7 +13,7 @@ import {
   Timer,
 } from "lucide-react";
 import { formatRecurrenceLabel, useT } from "../lib/i18n";
-import { formatDueShort } from "../lib/sortTasks";
+import { formatDueShort, formatTimeShort } from "../lib/sortTasks";
 import { useAppStore } from "../store/useAppStore";
 import type { Priority, Task } from "../types";
 import { TaskDetailPanel } from "./TaskDetailPanel";
@@ -41,6 +42,8 @@ export function TaskRow({ task, draggable, listBadge }: TaskRowProps) {
   const isExpanded = expandedTaskId === task.id;
   const isFocusingThis = focus.active && focus.taskId === task.id && !focus.finished;
   const dueInfo = formatDueShort(task.dueAt, locale);
+  const repeatMins = task.reminder.enabled ? (task.reminder.repeatMinutes ?? 0) : 0;
+  const nextRemindTime = repeatMins > 0 ? formatTimeShort(task.reminder.remindAt) : "";
   const recurrenceLabel = formatRecurrenceLabel(locale, task.recurrence);
   const hasRecurrence = Boolean(recurrenceLabel);
   const subDone = task.subtasks.filter((s) => s.completed).length;
@@ -144,6 +147,7 @@ export function TaskRow({ task, draggable, listBadge }: TaskRowProps) {
 
           {(listBadge ||
             dueInfo ||
+            repeatMins > 0 ||
             hasRecurrence ||
             agentState ||
             subTotal > 0 ||
@@ -181,16 +185,43 @@ export function TaskRow({ task, draggable, listBadge }: TaskRowProps) {
 
               {dueInfo && (
                 <span
-                  title={recurrenceLabel || undefined}
+                  title={
+                    repeatMins > 0
+                      ? t("task.naggingTitle", { minutes: repeatMins })
+                      : recurrenceLabel || undefined
+                  }
                   className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${
                     dueInfo.overdue
                       ? "bg-rose-500/18 text-rose-400"
                       : "bg-[var(--panel-hover)] text-[var(--text-secondary)]"
                   }`}
                 >
-                  {task.reminder.enabled && <Bell className="h-2.5 w-2.5" />}
+                  {task.reminder.enabled &&
+                    (repeatMins > 0 ? (
+                      <BellRing className="h-2.5 w-2.5" />
+                    ) : (
+                      <Bell className="h-2.5 w-2.5" />
+                    ))}
                   <span>{dueInfo.label}</span>
+                  {repeatMins > 0 && (
+                    <span className="text-[10px] opacity-85">
+                      · {t("task.repeatShort", { minutes: repeatMins })}
+                    </span>
+                  )}
                   {hasRecurrence && <Repeat className="h-2.5 w-2.5 opacity-80" />}
+                </span>
+              )}
+
+              {!dueInfo && repeatMins > 0 && (
+                <span
+                  title={t("task.intervalTitle", { minutes: repeatMins })}
+                  className="inline-flex items-center gap-1 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-400"
+                >
+                  <BellRing className="h-2.5 w-2.5" />
+                  <span>
+                    {t("task.repeatShort", { minutes: repeatMins })}
+                    {nextRemindTime ? ` · ${nextRemindTime}` : ""}
+                  </span>
                 </span>
               )}
 

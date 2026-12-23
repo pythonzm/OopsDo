@@ -164,12 +164,12 @@ func (a AnchorCorner) Valid() bool {
 }
 
 type WorkspaceData struct {
-	SchemaVersion  int                  `json:"schemaVersion"`
-	ActiveListID   string               `json:"activeListId"`
-	Lists          []TaskList           `json:"lists"`
-	Tasks          []Task               `json:"tasks"`
-	DeletedLists   map[string]time.Time `json:"deletedLists,omitempty"`
-	DeletedTasks   map[string]time.Time `json:"deletedTasks,omitempty"`
+	SchemaVersion int                  `json:"schemaVersion"`
+	ActiveListID  string               `json:"activeListId"`
+	Lists         []TaskList           `json:"lists"`
+	Tasks         []Task               `json:"tasks"`
+	DeletedLists  map[string]time.Time `json:"deletedLists,omitempty"`
+	DeletedTasks  map[string]time.Time `json:"deletedTasks,omitempty"`
 }
 
 type TaskList struct {
@@ -214,12 +214,34 @@ type Subtask struct {
 	Order     int    `json:"order"`
 }
 
+const MaxRepeatMinutes = 1440
+
+func ClampRepeatMinutes(v int) int {
+	if v <= 0 {
+		return 0
+	}
+	if v > MaxRepeatMinutes {
+		return MaxRepeatMinutes
+	}
+	return v
+}
+
 type Reminder struct {
-	Enabled      bool       `json:"enabled"`
-	LeadMinutes  int        `json:"leadMinutes"`
-	RemindAt     *time.Time `json:"remindAt,omitempty"`
-	NotifiedAt   *time.Time `json:"notifiedAt,omitempty"`
-	SnoozedUntil *time.Time `json:"snoozedUntil,omitempty"`
+	Enabled       bool       `json:"enabled"`
+	LeadMinutes   int        `json:"leadMinutes"`
+	RepeatMinutes int        `json:"repeatMinutes,omitempty"`
+	RemindAt      *time.Time `json:"remindAt,omitempty"`
+	NotifiedAt    *time.Time `json:"notifiedAt,omitempty"`
+	SnoozedUntil  *time.Time `json:"snoozedUntil,omitempty"`
+}
+
+// HasPending reports whether this reminder is enabled and has not yet been
+// notified for its current RemindAt timestamp.
+func (r Reminder) HasPending() bool {
+	if !r.Enabled || r.RemindAt == nil {
+		return false
+	}
+	return r.NotifiedAt == nil || r.RemindAt.After(*r.NotifiedAt)
 }
 
 type WindowBounds struct {
@@ -236,7 +258,7 @@ type HotkeyConfig struct {
 
 type WebDAVConfig struct {
 	Enabled         bool   `json:"enabled"`
-	Endpoint        string `json:"endpoint"`        // e.g. https://dav.jianguoyun.com/dav/OopsDo/data.json
+	Endpoint        string `json:"endpoint"` // e.g. https://dav.jianguoyun.com/dav/OopsDo/data.json
 	Username        string `json:"username"`
 	Password        string `json:"password"`
 	IntervalMinutes int    `json:"intervalMinutes"` // 0 = manual only, >= 1 = background sync
@@ -386,6 +408,7 @@ type CreateTaskInput struct {
 	Recurrence      *RecurrenceRule `json:"recurrence,omitempty"`
 	ReminderEnabled bool            `json:"reminderEnabled"`
 	LeadMinutes     int             `json:"leadMinutes"`
+	RepeatMinutes   int             `json:"repeatMinutes,omitempty"`
 	AgentState      AgentState      `json:"agentState,omitempty"`
 	AgentSource     string          `json:"agentSource,omitempty"`
 }
@@ -400,6 +423,7 @@ type UpdateTaskInput struct {
 	Recurrence      *RecurrenceRule `json:"recurrence,omitempty"`
 	ReminderEnabled *bool           `json:"reminderEnabled,omitempty"`
 	LeadMinutes     *int            `json:"leadMinutes,omitempty"`
+	RepeatMinutes   *int            `json:"repeatMinutes,omitempty"`
 	AgentStateSet   bool            `json:"agentStateSet"`
 	AgentState      AgentState      `json:"agentState,omitempty"`
 	AgentSource     *string         `json:"agentSource,omitempty"`

@@ -317,6 +317,7 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 			RecurrenceIntervalDays int    `json:"recurrenceIntervalDays"`
 			ReminderEnabled        *bool  `json:"reminderEnabled"`
 			LeadMinutes            int    `json:"leadMinutes"`
+			RepeatMinutes          int    `json:"repeatMinutes"`
 			LinkTarget             string `json:"linkTarget"`
 			LinkLabel              string `json:"linkLabel"`
 			AgentState             string `json:"agentState"`
@@ -343,7 +344,7 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 				IntervalDays: args.RecurrenceIntervalDays,
 			}
 		}
-		remEnabled := duePtr != nil
+		remEnabled := duePtr != nil || args.RepeatMinutes > 0
 		if args.ReminderEnabled != nil {
 			remEnabled = *args.ReminderEnabled
 		}
@@ -357,6 +358,7 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 			Recurrence:      recPtr,
 			ReminderEnabled: remEnabled,
 			LeadMinutes:     args.LeadMinutes,
+			RepeatMinutes:   args.RepeatMinutes,
 			AgentState:      agentState,
 			AgentSource:     args.AgentSource,
 		})
@@ -389,6 +391,7 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 			ClearRecurrence        bool    `json:"clearRecurrence"`
 			ReminderEnabled        *bool   `json:"reminderEnabled"`
 			LeadMinutes            *int    `json:"leadMinutes"`
+			RepeatMinutes          *int    `json:"repeatMinutes"`
 			AgentState             *string `json:"agentState"`
 			AgentSource            *string `json:"agentSource"`
 			Notify                 bool    `json:"notify"`
@@ -404,6 +407,7 @@ func (s *Server) callTool(name string, rawArgs json.RawMessage) (any, error) {
 			Notes:           args.Notes,
 			ReminderEnabled: args.ReminderEnabled,
 			LeadMinutes:     args.LeadMinutes,
+			RepeatMinutes:   args.RepeatMinutes,
 			AgentSource:     args.AgentSource,
 		}
 		if args.Priority != nil {
@@ -633,6 +637,7 @@ func toolDefinitions() []map[string]any {
 					"recurrenceIntervalDays": map[string]any{"type": "integer", "description": "Days between occurrences when recurrence=interval"},
 					"reminderEnabled":        map[string]any{"type": "boolean"},
 					"leadMinutes":            map[string]any{"type": "integer"},
+					"repeatMinutes":          map[string]any{"type": "integer", "description": "Repeat desktop reminder every N minutes (1-1440) until completed; works both as nagging (with dueAt) and standalone interval reminder (without dueAt)"},
 					"linkTarget":             map[string]any{"type": "string", "description": "Optional http(s) URL, IDE URI (vscode://, cursor://, etc.), or local path"},
 					"linkLabel":              map[string]any{"type": "string"},
 					"agentState":             map[string]any{"type": "string", "enum": []string{"", "working", "needs_input"}, "description": "Live AI agent status shown on the desktop widget"},
@@ -659,6 +664,7 @@ func toolDefinitions() []map[string]any {
 					"clearRecurrence":        map[string]any{"type": "boolean"},
 					"reminderEnabled":        map[string]any{"type": "boolean"},
 					"leadMinutes":            map[string]any{"type": "integer"},
+					"repeatMinutes":          map[string]any{"type": "integer", "description": "Repeat desktop reminder every N minutes (0 to disable, 1-1440 to enable)"},
 					"agentState":             map[string]any{"type": "string", "enum": []string{"", "working", "needs_input"}},
 					"agentSource":            map[string]any{"type": "string"},
 					"notify":                 map[string]any{"type": "boolean"},

@@ -36,6 +36,33 @@ if (!enRes || enRes.cleanTitle !== "send report" || enRes.displayLabel !== "Tomo
 }
 console.log("OK (en):", enRes.displayLabel, "|", enRes.cleanTitle);
 
+const intervalCases = [
+  ["每5分钟 喝水", "喝水", 5, "每 5 分钟", "zh"],
+  ["每隔半小时 活动肩颈", "活动肩颈", 30, "每 30 分钟", "zh"],
+  ["每1小时 远眺", "远眺", 60, "每 60 分钟", "zh"],
+  ["every 5m drink water", "drink water", 5, "Every 5m", "en"],
+  ["every 2 hours stretch", "stretch", 120, "Every 120m", "en"],
+];
+
+for (const [input, wantTitle, wantMins, wantLabel, loc] of intervalCases) {
+  const r = mod.parseNaturalDate(input, base, loc);
+  if (
+    !r ||
+    r.dueAt !== null ||
+    r.repeatMinutes !== wantMins ||
+    r.cleanTitle !== wantTitle ||
+    r.displayLabel !== wantLabel
+  ) {
+    console.error("FAIL interval:", input, "got:", r, "want:", {
+      wantTitle,
+      wantMins,
+      wantLabel,
+    });
+    process.exit(1);
+  }
+  console.log("OK interval:", input, "=>", r.displayLabel, "|", r.cleanTitle);
+}
+
 const lines = mod.parseMultiLinePaste("- [ ] 第一条\n2. 第二条\n• 第三条\n");
 if (lines.length !== 3 || lines[0] !== "第一条" || lines[1] !== "第二条" || lines[2] !== "第三条") {
   console.error("FAIL multi-line:", lines);

@@ -153,7 +153,7 @@ func (s *Scheduler) collectDueTasks(now time.Time) []domain.Task {
 	snap := s.svc.Snapshot()
 	var due []domain.Task
 	for _, t := range snap.Tasks {
-		if t.Completed || !t.Reminder.Enabled || t.Reminder.RemindAt == nil || t.Reminder.NotifiedAt != nil {
+		if t.Completed || !t.Reminder.HasPending() {
 			continue
 		}
 		if !t.Reminder.RemindAt.After(now) {
@@ -170,7 +170,7 @@ func (s *Scheduler) nextWaitDuration(now time.Time) time.Duration {
 	snap := s.svc.Snapshot()
 	wait := maxHeartbeatInterval
 	for _, t := range snap.Tasks {
-		if t.Completed || !t.Reminder.Enabled || t.Reminder.RemindAt == nil || t.Reminder.NotifiedAt != nil {
+		if t.Completed || !t.Reminder.HasPending() {
 			continue
 		}
 		d := t.Reminder.RemindAt.Sub(now)

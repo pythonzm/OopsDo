@@ -101,6 +101,13 @@ func (n *ToastNotifier) NotifyTask(task domain.Task, listName string) error {
 			subLine = fmt.Sprintf("%s · 截止 %s", subLine, dueText)
 		}
 	}
+	if task.Reminder.RepeatMinutes > 0 {
+		if isEn {
+			subLine = fmt.Sprintf("%s · Every %dm", subLine, task.Reminder.RepeatMinutes)
+		} else {
+			subLine = fmt.Sprintf("%s · 每 %d 分钟提醒", subLine, task.Reminder.RepeatMinutes)
+		}
+	}
 
 	snoozeBtn := "稍后 10 分钟"
 	doneBtn := "标为完成"

@@ -128,3 +128,36 @@ func TestMCPRecurrenceAgentStateAndNotifyCallback(t *testing.T) {
 		t.Fatalf("did not expect needs_input task in agentState=working filter: %s", resLines[2])
 	}
 }
+
+func TestMCPRepeatMinutesStandaloneAndUpdate(t *testing.T) {
+	dataPath := filepath.Join(t.TempDir(), "data.json")
+	st := storage.NewStore()
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+
+	srv := NewServer(dataPath, st, func() time.Time { return now }, nil)
+
+	createReq := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"喝水","repeatMinutes":5}}}` + "\n"
+	var out bytes.Buffer
+	if err := srv.Serve(strings.NewReader(createReq), &out); err != nil {
+		t.Fatalf("Serve create failed: %v", err)
+	}
+
+	ws, _, err := st.LoadWorkspace(dataPath)
+	if err != nil || len(ws.Tasks) != 1 {
+		t.Fatalf("expected 1 task saved, got %d err=%v", len(ws.Tasks), err)
+	}
+	task := ws.Tasks[0]
+	if task.DueAt != nil || !task.Reminder.Enabled || task.Reminder.RepeatMinutes != 5 || task.Reminder.RemindAt == nil || !task.Reminder.RemindAt.Equal(now.Add(5*time.Minute)) {
+		t.Fatalf("unexpected standalone interval task from MCP: %+v", task.Reminder)
+	}
+
+	updateReq := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"update_task","arguments":{"taskId":"` + task.ID + `","repeatMinutes":15}}}` + "\n"
+	out.Reset()
+	if err := srv.Serve(strings.NewReader(updateReq), &out); err != nil {
+		t.Fatalf("Serve update failed: %v", err)
+	}
+	ws, _, _ = st.LoadWorkspace(dataPath)
+	if ws.Tasks[0].Reminder.RepeatMinutes != 15 || ws.Tasks[0].Reminder.RemindAt == nil || !ws.Tasks[0].Reminder.RemindAt.Equal(now.Add(15*time.Minute)) {
+		t.Fatalf("expected updated repeatMinutes=15, got %+v", ws.Tasks[0].Reminder)
+	}
+}

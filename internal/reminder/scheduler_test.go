@@ -131,3 +131,124 @@ func TestSchedulerCatchUpSingleTaskSendsInteractiveToast(t *testing.T) {
 		t.Fatalf("expected single interactive toast for 1 missed task, got singles=%d summaries=%d", len(notif.singles), len(notif.summaries))
 	}
 }
+
+func TestSchedulerNaggingRepeatsUntilCompleted(t *testing.T) {
+	base := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	clk := NewFakeClock(base)
+	svc := domain.NewService(nil, clk.Now)
+	listID := svc.Snapshot().ActiveListID
+
+	due := base.Add(5 * time.Minute)
+	task, err := svc.CreateTask(domain.CreateTaskInput{
+		ListID:          listID,
+		Title:           "未完成持续提醒",
+		DueAt:           &due,
+		ReminderEnabled: true,
+		RepeatMinutes:   5,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	notif := &mockNotifier{}
+	sched := NewScheduler(svc, clk, notif, nil)
+
+	// +5m: first fire (idempotent if called twice)
+	clk.Advance(5 * time.Minute)
+	sched.FireDueNow()
+	sched.FireDueNow()
+	if len(notif.singles) != 1 {
+		t.Fatalf("expected 1 notification at due time, got %d", len(notif.singles))
+	}
+
+	// +4m (total +9m): not due yet
+	clk.Advance(4 * time.Minute)
+	sched.FireDueNow()
+	if len(notif.singles) != 1 {
+		t.Fatalf("expected still 1 notification before repeat interval, got %d", len(notif.singles))
+	}
+
+	// +1m (total +10m): second nagging fire
+	clk.Advance(1 * time.Minute)
+	sched.FireDueNow()
+	if len(notif.singles) != 2 {
+		t.Fatalf("expected 2nd nagging notification at +10m, got %d", len(notif.singles))
+	}
+
+	// Snooze 10m -> silent at +15m, fires at +20m, then resumes 5m cadence at +25m
+	if _, err := svc.SnoozeTask(task.ID, 10*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(5 * time.Minute)
+	sched.FireDueNow()
+	if len(notif.singles) != 2 {
+		t.Fatalf("expected snoozed nagging task suppressed at +15m, got %d", len(notif.singles))
+	}
+	clk.Advance(5 * time.Minute)
+	sched.FireDueNow()
+	if len(notif.singles) != 3 {
+		t.Fatalf("expected snoozed nagging task to fire at +20m, got %d", len(notif.singles))
+	}
+	clk.Advance(5 * time.Minute)
+	sched.FireDueNow()
+	if len(notif.singles) != 4 {
+		t.Fatalf("expected nagging cadence to resume at +25m, got %d", len(notif.singles))
+	}
+
+	// Complete task -> stops nagging
+	if _, err := svc.SetTaskCompleted(task.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(10 * time.Minute)
+	sched.FireDueNow()
+	if len(notif.singles) != 4 {
+		t.Fatalf("expected completed task to stop nagging, got %d", len(notif.singles))
+	}
+}
+
+func TestSchedulerStandaloneIntervalReminderAndCatchUp(t *testing.T) {
+	base := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	clk := NewFakeClock(base)
+	svc := domain.NewService(nil, clk.Now)
+	listID := svc.Snapshot().ActiveListID
+
+	task, err := svc.CreateTask(domain.CreateTaskInput{
+		ListID:          listID,
+		Title:           "喝水提醒",
+		ReminderEnabled: true,
+		RepeatMinutes:   5,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	notif := &mockNotifier{}
+	sched := NewScheduler(svc, clk, notif, nil)
+
+	if wait := sched.nextWaitDuration(clk.Now()); wait != 5*time.Minute {
+		t.Fatalf("expected nextWaitDuration=5m, got %v", wait)
+	}
+
+	clk.Advance(5 * time.Minute)
+	sched.FireDueNow()
+	if len(notif.singles) != 1 || notif.singles[0].ID != task.ID {
+		t.Fatalf("expected 1st standalone notification at +5m, got %d", len(notif.singles))
+	}
+
+	clk.Advance(5 * time.Minute)
+	sched.FireDueNow()
+	if len(notif.singles) != 2 {
+		t.Fatalf("expected 2nd standalone notification at +10m, got %d", len(notif.singles))
+	}
+
+	// Simulate 2 hours sleep: catch-up must fire ONCE (no storm) and reschedule for +5m from wake.
+	clk.Advance(2 * time.Hour)
+	sched.RunCatchUpNow()
+	sched.RunCatchUpNow()
+	if len(notif.singles) != 3 {
+		t.Fatalf("expected single catch-up notification after sleep, got %d", len(notif.singles))
+	}
+	if wait := sched.nextWaitDuration(clk.Now()); wait != 5*time.Minute {
+		t.Fatalf("expected nextWaitDuration=5m after catch-up, got %v", wait)
+	}
+}
