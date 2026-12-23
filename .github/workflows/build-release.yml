@@ -148,16 +148,15 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: List Release Assets
-        run: ls -lh release-assets
-
-      - name: Publish GitHub Release on Tag
+      - name: List & Publish GitHub Release on Tag
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          mapfile -t FILES < <(find release-assets -type f | sort)
+          ls -lh "${FILES[@]}"
           if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" release-assets/* --clobber --repo "${GITHUB_REPOSITORY}"
+            gh release upload "${TAG}" "${FILES[@]}" --clobber --repo "${GITHUB_REPOSITORY}"
           else
-            gh release create "${TAG}" release-assets/* --title "${TAG}" --generate-notes --repo "${GITHUB_REPOSITORY}"
+            gh release create "${TAG}" "${FILES[@]}" --title "${TAG}" --generate-notes --repo "${GITHUB_REPOSITORY}"
           fi
