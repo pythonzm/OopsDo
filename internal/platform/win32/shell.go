@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unsafe"
 
-	"pintodo/internal/platform"
+	"oopsdo/internal/platform"
 )
 
 type ShellOpener struct{}

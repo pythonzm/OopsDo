@@ -1,4 +1,4 @@
-"""Generate crisp PinTodo appicon.png (256x256) and multi-size Windows icon.ico using stdlib only."""
+"""Generate crisp OopsDo appicon.png (256x256) and multi-size Windows icon.ico using stdlib only."""
 
 import math
 import os

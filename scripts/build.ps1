@@ -12,8 +12,8 @@ go test -v ./internal/domain/... ./internal/storage/... ./internal/reminder/... 
 Write-Host "==> 3/4 Embedding Windows icon & manifest (.syso)..."
 go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64
 
-Write-Host "==> 4/4 Building PinTodo.exe..."
+Write-Host "==> 4/4 Building OopsDo.exe..."
 New-Item -ItemType Directory -Force -Path build\bin | Out-Null
-go build -tags desktop,production -ldflags "-w -s -H windowsgui" -o build\bin\PinTodo.exe .
+go build -tags desktop,production -ldflags "-w -s -H windowsgui" -o build\bin\OopsDo.exe .
 
-Write-Host "Done! Binary: build\bin\PinTodo.exe"
+Write-Host "Done! Binary: build\bin\OopsDo.exe"

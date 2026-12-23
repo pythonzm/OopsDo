@@ -6,33 +6,33 @@ VERSION="${VERSION#v}"
 VERSION="${VERSION#V}"
 
 OUT_DIR="build/darwin"
-APP_BUNDLE="${OUT_DIR}/PinTodo.app"
+APP_BUNDLE="${OUT_DIR}/OopsDo.app"
 DMG_STAGING="${OUT_DIR}/dmg-staging"
-DMG_OUT="${OUT_DIR}/PinTodo-${VERSION}-darwin-universal.dmg"
+DMG_OUT="${OUT_DIR}/OopsDo-${VERSION}-darwin-universal.dmg"
 
 rm -rf "${OUT_DIR}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
 
-LDFLAGS="-w -s -X pintodo/internal/updater.CurrentVersion=${VERSION}"
+LDFLAGS="-w -s -X oopsdo/internal/updater.CurrentVersion=${VERSION}"
 
 echo "==> 1/4 Building macOS arm64 binary..."
 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 \
   CGO_CFLAGS="-mmacosx-version-min=12.0" \
   CGO_LDFLAGS="-mmacosx-version-min=12.0 -framework UniformTypeIdentifiers" \
-  go build -tags desktop,production -ldflags "${LDFLAGS}" -o "${OUT_DIR}/PinTodo-arm64" .
+  go build -tags desktop,production -ldflags "${LDFLAGS}" -o "${OUT_DIR}/OopsDo-arm64" .
 
 echo "==> 2/4 Building macOS amd64 binary..."
 CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 \
   CGO_CFLAGS="-mmacosx-version-min=12.0" \
   CGO_LDFLAGS="-mmacosx-version-min=12.0 -framework UniformTypeIdentifiers" \
-  go build -tags desktop,production -ldflags "${LDFLAGS}" -o "${OUT_DIR}/PinTodo-amd64" .
+  go build -tags desktop,production -ldflags "${LDFLAGS}" -o "${OUT_DIR}/OopsDo-amd64" .
 
 echo "==> 3/4 Creating Universal Binary, AppIcon.icns, and .app bundle..."
-lipo -create -output "${APP_BUNDLE}/Contents/MacOS/PinTodo" \
-  "${OUT_DIR}/PinTodo-arm64" \
-  "${OUT_DIR}/PinTodo-amd64"
-chmod +x "${APP_BUNDLE}/Contents/MacOS/PinTodo"
-rm -f "${OUT_DIR}/PinTodo-arm64" "${OUT_DIR}/PinTodo-amd64"
+lipo -create -output "${APP_BUNDLE}/Contents/MacOS/OopsDo" \
+  "${OUT_DIR}/OopsDo-arm64" \
+  "${OUT_DIR}/OopsDo-amd64"
+chmod +x "${APP_BUNDLE}/Contents/MacOS/OopsDo"
+rm -f "${OUT_DIR}/OopsDo-arm64" "${OUT_DIR}/OopsDo-amd64"
 
 # Generate AppIcon.icns from build/appicon.png using native macOS sips + iconutil
 ICONSET="${OUT_DIR}/AppIcon.iconset"
@@ -55,7 +55,7 @@ mkdir -p "${DMG_STAGING}"
 cp -R "${APP_BUNDLE}" "${DMG_STAGING}/"
 ln -s /Applications "${DMG_STAGING}/Applications"
 
-hdiutil create -volname "PinTodo" -srcfolder "${DMG_STAGING}" -ov -format UDZO "${DMG_OUT}"
+hdiutil create -volname "OopsDo" -srcfolder "${DMG_STAGING}" -ov -format UDZO "${DMG_OUT}"
 rm -rf "${DMG_STAGING}"
 
 ls -lh "${DMG_OUT}"

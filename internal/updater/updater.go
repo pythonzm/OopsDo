@@ -13,7 +13,7 @@ import (
 )
 
 // CurrentVersion can be injected at release build time via:
-//   -ldflags "-X pintodo/internal/updater.CurrentVersion=0.3.0"
+//   -ldflags "-X oopsdo/internal/updater.CurrentVersion=0.3.0"
 var CurrentVersion = "0.2.0"
 
 // ReleaseRepo is the GitHub "owner/repo" polled for latest releases.
@@ -61,7 +61,7 @@ func (c *Checker) Check(ctx context.Context, currentVer string) (UpdateInfo, err
 		return info, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "PinTodo/"+info.CurrentVersion)
+	req.Header.Set("User-Agent", "OopsDo/"+info.CurrentVersion)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {

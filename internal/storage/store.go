@@ -10,11 +10,12 @@ import (
 	"sync"
 	"time"
 
-	"pintodo/internal/domain"
+	"oopsdo/internal/domain"
 )
 
 const (
-	AppDirName       = "PinTodo"
+	AppDirName       = "OopsDo"
+	LegacyAppDirName = "PinTodo"
 	DataFileName     = "data.json"
 	SettingsFileName = "settings.json"
 )
@@ -24,7 +25,31 @@ func DefaultAppDataDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(cfgDir, AppDirName), nil
+	dir := filepath.Join(cfgDir, AppDirName)
+	legacyDir := filepath.Join(cfgDir, LegacyAppDirName)
+	migrateLegacyDir(legacyDir, dir)
+	return dir, nil
+}
+
+// migrateLegacyDir copies data.json and settings.json from a prior PinTodo installation
+// into the new OopsDo directory on first run, leaving the legacy folder untouched as backup.
+func migrateLegacyDir(legacyDir, newDir string) {
+	if FileExists(filepath.Join(newDir, DataFileName)) {
+		return
+	}
+	if !FileExists(filepath.Join(legacyDir, DataFileName)) {
+		return
+	}
+	if err := os.MkdirAll(newDir, 0o755); err != nil {
+		return
+	}
+	for _, name := range []string{DataFileName, SettingsFileName} {
+		src := filepath.Join(legacyDir, name)
+		dst := filepath.Join(newDir, name)
+		if FileExists(src) && !FileExists(dst) {
+			_ = copyFile(src, dst)
+		}
+	}
 }
 
 func ResolveDataPath(settings domain.Settings, appDir string) string {

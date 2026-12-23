@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"strings"
 
-	"pintodo/internal/storage"
+	"oopsdo/internal/storage"
 )
 
 type ClientID string
@@ -150,7 +150,7 @@ func DetectClients(env ClientEnv) []ClientStatus {
 			}
 		}
 
-		installed, needsUpdate := inspectPinTodoEntry(cfgPath, env.ExePath)
+		installed, needsUpdate := inspectOopsDoEntry(cfgPath, env.ExePath)
 		out = append(out, ClientStatus{
 			ID:          sp.id,
 			Name:        sp.name,
@@ -169,7 +169,7 @@ func InstallClient(env ClientEnv, id ClientID) (ClientStatus, error) {
 		return ClientStatus{}, fmt.Errorf("unknown MCP client: %s", id)
 	}
 	if strings.TrimSpace(env.ExePath) == "" {
-		return ClientStatus{}, errors.New("cannot resolve PinTodo executable path")
+		return ClientStatus{}, errors.New("cannot resolve OopsDo executable path")
 	}
 	cfgPath := sp.configPath(env)
 	if cfgPath == "" {
@@ -249,9 +249,9 @@ func UninstallClient(env ClientEnv, id ClientID) (ClientStatus, error) {
 func ConfigSnippet(exePath string) string {
 	if strings.TrimSpace(exePath) == "" {
 		if runtime.GOOS == "darwin" {
-			exePath = "/Applications/PinTodo.app/Contents/MacOS/PinTodo"
+			exePath = "/Applications/OopsDo.app/Contents/MacOS/OopsDo"
 		} else {
-			exePath = `C:\Apps\PinTodo\PinTodo.exe`
+			exePath = `C:\Apps\OopsDo\OopsDo.exe`
 		}
 	}
 	doc := map[string]any{
@@ -300,7 +300,7 @@ func ensureServersMap(root map[string]any) (map[string]any, error) {
 	return servers, nil
 }
 
-func inspectPinTodoEntry(cfgPath, expectedExe string) (installed bool, needsUpdate bool) {
+func inspectOopsDoEntry(cfgPath, expectedExe string) (installed bool, needsUpdate bool) {
 	if cfgPath == "" || !storage.FileExists(cfgPath) {
 		return false, false
 	}

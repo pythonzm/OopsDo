@@ -8,10 +8,10 @@ package darwin
 #include "bridge_darwin.h"
 */
 import "C"
-import "pintodo/internal/domain"
+import "oopsdo/internal/domain"
 
-//export pintodoDarwinOnBoundsChanged
-func pintodoDarwinOnBoundsChanged(x, y, w, h C.int) {
+//export oopsdoDarwinOnBoundsChanged
+func oopsdoDarwinOnBoundsChanged(x, y, w, h C.int) {
 	activeWindowMu.RLock()
 	win := activeWindow
 	activeWindowMu.RUnlock()
@@ -25,8 +25,8 @@ func pintodoDarwinOnBoundsChanged(x, y, w, h C.int) {
 	}
 }
 
-//export pintodoDarwinOnPowerResume
-func pintodoDarwinOnPowerResume() {
+//export oopsdoDarwinOnPowerResume
+func oopsdoDarwinOnPowerResume() {
 	activeWindowMu.RLock()
 	win := activeWindow
 	activeWindowMu.RUnlock()
@@ -35,8 +35,8 @@ func pintodoDarwinOnPowerResume() {
 	}
 }
 
-//export pintodoDarwinOnThemeChanged
-func pintodoDarwinOnThemeChanged(isDark C.int) {
+//export oopsdoDarwinOnThemeChanged
+func oopsdoDarwinOnThemeChanged(isDark C.int) {
 	activeWindowMu.RLock()
 	win := activeWindow
 	activeWindowMu.RUnlock()
@@ -45,8 +45,8 @@ func pintodoDarwinOnThemeChanged(isDark C.int) {
 	}
 }
 
-//export pintodoDarwinOnTrayAction
-func pintodoDarwinOnTrayAction(action C.int) {
+//export oopsdoDarwinOnTrayAction
+func oopsdoDarwinOnTrayAction(action C.int) {
 	activeTrayMu.RLock()
 	tr := activeTray
 	activeTrayMu.RUnlock()
@@ -55,8 +55,8 @@ func pintodoDarwinOnTrayAction(action C.int) {
 	}
 }
 
-//export pintodoDarwinOnHotkey
-func pintodoDarwinOnHotkey(id C.int) {
+//export oopsdoDarwinOnHotkey
+func oopsdoDarwinOnHotkey(id C.int) {
 	activeHotkeyMu.RLock()
 	hk := activeHotkey
 	activeHotkeyMu.RUnlock()

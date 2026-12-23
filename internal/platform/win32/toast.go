@@ -20,11 +20,11 @@ import (
 	"github.com/go-ole/go-ole"
 	"golang.org/x/sys/windows/registry"
 
-	"pintodo/internal/domain"
-	"pintodo/internal/platform"
+	"oopsdo/internal/domain"
+	"oopsdo/internal/platform"
 )
 
-const AppUserModelID = "PinTodo.DesktopWidget"
+const AppUserModelID = "OopsDo.DesktopWidget"
 
 type ToastNotifier struct {
 	mu     sync.RWMutex
@@ -52,7 +52,7 @@ func (n *ToastNotifier) isEn() bool {
 }
 
 // Init registers AUMID, Start Menu shortcut (.lnk with PKEY_AppUserModel_ID), and
-// HKCU\Software\Classes\pintodo URI protocol handler (no admin privileges required).
+// HKCU\Software\Classes\oopsdo URI protocol handler (no admin privileges required).
 func (n *ToastNotifier) Init() error {
 	if procSetAppUserModel.Find() == nil {
 		procSetAppUserModel.Call(uintptr(unsafe.Pointer(utf16Ptr(n.aumid))))
@@ -153,10 +153,10 @@ func (n *ToastNotifier) NotifyMissedSummary(tasks []domain.Task) error {
 	}
 
 	header := fmt.Sprintf("有 %d 条待办提醒已错过", len(tasks))
-	openBtn := "打开 PinTodo"
+	openBtn := "打开 OopsDo"
 	if isEn {
-		header = fmt.Sprintf("%d missed PinTodo reminder(s)", len(tasks))
-		openBtn = "Open PinTodo"
+		header = fmt.Sprintf("%d missed OopsDo reminder(s)", len(tasks))
+		openBtn = "Open OopsDo"
 	}
 
 	xmlPayload := fmt.Sprintf(
@@ -186,9 +186,9 @@ func (n *ToastNotifier) NotifyFocusFinished(title, body string) error {
 			title = "专注计时已结束"
 		}
 	}
-	openBtn := "打开 PinTodo"
+	openBtn := "打开 OopsDo"
 	if isEn {
-		openBtn = "Open PinTodo"
+		openBtn = "Open OopsDo"
 	}
 	xmlPayload := fmt.Sprintf(
 		`<toast activationType="protocol" launch="%s">`+
@@ -214,7 +214,7 @@ func registerProtocolHandler(absExe string) error {
 	if err != nil {
 		return err
 	}
-	_ = k.SetStringValue("", "URL:PinTodo Protocol")
+	_ = k.SetStringValue("", "URL:OopsDo Protocol")
 	_ = k.SetStringValue("URL Protocol", "")
 	_ = k.Close()
 
@@ -300,7 +300,7 @@ func ensureStartMenuShortcut(absExe, aumid string) error {
 	if appData == "" {
 		return nil
 	}
-	lnkPath := filepath.Join(appData, "Microsoft", "Windows", "Start Menu", "Programs", "PinTodo.lnk")
+	lnkPath := filepath.Join(appData, "Microsoft", "Windows", "Start Menu", "Programs", "OopsDo.lnk")
 	_ = os.MkdirAll(filepath.Dir(lnkPath), 0o755)
 
 	_ = ole.CoInitializeEx(0, ole.COINIT_APARTMENTTHREADED)
@@ -323,7 +323,7 @@ func ensureStartMenuShortcut(absExe, aumid string) error {
 	// IShellLinkW::SetWorkingDirectory (vtable index 9)
 	_, _, _ = syscall.SyscallN(vtable[9], slPtr, uintptr(unsafe.Pointer(utf16Ptr(filepath.Dir(absExe)))))
 	// IShellLinkW::SetDescription (vtable index 7)
-	_, _, _ = syscall.SyscallN(vtable[7], slPtr, uintptr(unsafe.Pointer(utf16Ptr("PinTodo — Windows 桌面待办"))))
+	_, _, _ = syscall.SyscallN(vtable[7], slPtr, uintptr(unsafe.Pointer(utf16Ptr("OopsDo — Windows 桌面待办"))))
 	// IShellLinkW::SetIconLocation (vtable index 17)
 	_, _, _ = syscall.SyscallN(vtable[17], slPtr, uintptr(unsafe.Pointer(utf16Ptr(absExe))), 0)
 

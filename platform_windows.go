@@ -5,9 +5,9 @@ package main
 import (
 	"log"
 
-	"pintodo/internal/app"
-	"pintodo/internal/platform"
-	"pintodo/internal/platform/win32"
+	"oopsdo/internal/app"
+	"oopsdo/internal/platform"
+	"oopsdo/internal/platform/win32"
 )
 
 var activeLock *win32.InstanceLock

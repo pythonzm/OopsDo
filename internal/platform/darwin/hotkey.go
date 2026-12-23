@@ -12,8 +12,8 @@ import (
 	"strings"
 	"sync"
 
-	"pintodo/internal/domain"
-	"pintodo/internal/platform"
+	"oopsdo/internal/domain"
+	"oopsdo/internal/platform"
 )
 
 const (
@@ -50,7 +50,7 @@ func (h *HotkeyManager) Start(cfg domain.HotkeyConfig, cb platform.HotkeyCallbac
 	activeHotkey = h
 	activeHotkeyMu.Unlock()
 
-	C.pintodo_hotkey_install_handler()
+	C.oopsdo_hotkey_install_handler()
 	return h.apply(cfg)
 }
 
@@ -59,7 +59,7 @@ func (h *HotkeyManager) Update(cfg domain.HotkeyConfig) platform.HotkeyResult {
 }
 
 func (h *HotkeyManager) Stop() {
-	C.pintodo_hotkey_cleanup()
+	C.oopsdo_hotkey_cleanup()
 	activeHotkeyMu.Lock()
 	if activeHotkey == h {
 		activeHotkey = nil
@@ -85,8 +85,8 @@ func (h *HotkeyManager) handlePressed(id int) {
 }
 
 func (h *HotkeyManager) apply(cfg domain.HotkeyConfig) platform.HotkeyResult {
-	C.pintodo_hotkey_unregister(hotkeyIDQuickAdd)
-	C.pintodo_hotkey_unregister(hotkeyIDTogglePin)
+	C.oopsdo_hotkey_unregister(hotkeyIDQuickAdd)
+	C.oopsdo_hotkey_unregister(hotkeyIDTogglePin)
 
 	var res platform.HotkeyResult
 	if err := registerCarbonCombo(hotkeyIDQuickAdd, cfg.QuickAdd); err != nil {
@@ -107,7 +107,7 @@ func registerCarbonCombo(id int, combo string) error {
 	if err != nil {
 		return err
 	}
-	if C.pintodo_hotkey_register(C.int(id), C.uint(mods), C.uint(keyCode)) == 0 {
+	if C.oopsdo_hotkey_register(C.int(id), C.uint(mods), C.uint(keyCode)) == 0 {
 		return fmt.Errorf("shortcut %s is already in use by another app", trimmed)
 	}
 	return nil

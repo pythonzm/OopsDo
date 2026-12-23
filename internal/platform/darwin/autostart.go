@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 )
 
-const launchAgentLabel = "com.pintodo.widget"
+const launchAgentLabel = "com.oopsdo.widget"
 
 type AutoStarter struct{}
 

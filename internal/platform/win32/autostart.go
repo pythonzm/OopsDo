@@ -12,7 +12,7 @@ import (
 
 const (
 	runRegPath  = `Software\Microsoft\Windows\CurrentVersion\Run`
-	runRegValue = "PinTodo"
+	runRegValue = "OopsDo"
 )
 
 type AutoStarter struct{}

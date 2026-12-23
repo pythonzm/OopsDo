@@ -1,6 +1,6 @@
 package platform
 
-import "pintodo/internal/domain"
+import "oopsdo/internal/domain"
 
 type IPCAction struct {
 	Action  string `json:"action"` // "open" | "snooze" | "complete" | "reload" | "agent_notify"

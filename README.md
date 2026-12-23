@@ -1,4 +1,4 @@
-# PinTodo
+# OopsDo
 
 **Windows 11 & macOS 原生质感桌面待办 + 专注胶囊 + AI 编程 Agent 桌面 HUD**  
 *A lightweight, native-feeling Windows 11 & macOS desktop todo widget, edge focus capsule, and AI coding agent HUD (MCP).*
@@ -33,14 +33,14 @@ Go + Wails v2 原生轻量构建（无 Electron 内存开销），支持 **Windo
 
 ## 一键接入 Claude Code / Cursor / Windsurf（MCP）
 
-打开 PinTodo **设置 → AI 助手一键接入（MCP）** 点击对应客户端的「一键配置」即可自动写入当前路径。  
+打开 OopsDo **设置 → AI 助手一键接入（MCP）** 点击对应客户端的「一键配置」即可自动写入当前路径。  
 如需手动配置：
 
 ```json
 {
   "mcpServers": {
-    "pintodo": {
-      "command": "D:\\Apps\\PinTodo\\PinTodo.exe",
+    "oopsdo": {
+      "command": "D:\\Apps\\OopsDo\\OopsDo.exe",
       "args": ["--mcp"]
     }
   }
@@ -57,10 +57,10 @@ Go + Wails v2 原生轻量构建（无 Electron 内存开销），支持 **Windo
 
 ### GitHub Actions 多平台自动构建
 推送 `v*` 标签或手动触发 workflow 后，会自动在 `windows-latest` 与 `macos-latest` 并行构建并发布统一 GitHub Release，包含：
-- **Windows x64**：`PinTodo-windows-amd64.exe`、`PinTodo-<ver>-x64.msix`
-- **Windows ARM64**：`PinTodo-windows-arm64.exe`、`PinTodo-<ver>-arm64.msix`
-- **macOS Universal（Apple Silicon + Intel）**：`PinTodo-<ver>-darwin-universal.dmg`
-  > 未签名的 macOS 应用首次打开若提示无法验证开发者，可右键 → 打开，或运行 `xattr -cr /Applications/PinTodo.app`。
+- **Windows x64**：`OopsDo-windows-amd64.exe`、`OopsDo-<ver>-x64.msix`
+- **Windows ARM64**：`OopsDo-windows-arm64.exe`、`OopsDo-<ver>-arm64.msix`
+- **macOS Universal（Apple Silicon + Intel）**：`OopsDo-<ver>-darwin-universal.dmg`
+  > 未签名的 macOS 应用首次打开若提示无法验证开发者，可右键 → 打开，或运行 `xattr -cr /Applications/OopsDo.app`。
 
 ### 本地构建
 
@@ -94,5 +94,5 @@ bash scripts/build-macos.sh 0.2.5
 
 - 全局快捷键：`Ctrl+Alt+N`（呼出并快速记录）、`Ctrl+Alt+P`（切换桌面贴合 / 始终置顶），均可在设置页自定义
 - 窗口内快捷键：`Ctrl+F`（搜索过滤）、`Ctrl+Z`（撤销）
-- `%APPDATA%\PinTodo\data.json`：待办数据（可在设置中切换至 OneDrive 等自定义目录）
-- `%APPDATA%\PinTodo\settings.json`：本机窗口位置、模式、主题、语言、透明度与快捷键配置
+- `%APPDATA%\OopsDo\data.json`：待办数据（可在设置中切换至 OneDrive 等自定义目录）
+- `%APPDATA%\OopsDo\settings.json`：本机窗口位置、模式、主题、语言、透明度与快捷键配置

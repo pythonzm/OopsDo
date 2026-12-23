@@ -9,15 +9,15 @@ import (
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"pintodo/internal/domain"
-	"pintodo/internal/platform"
-	"pintodo/internal/reminder"
-	"pintodo/internal/storage"
-	"pintodo/internal/syncer"
-	"pintodo/internal/updater"
+	"oopsdo/internal/domain"
+	"oopsdo/internal/platform"
+	"oopsdo/internal/reminder"
+	"oopsdo/internal/storage"
+	"oopsdo/internal/syncer"
+	"oopsdo/internal/updater"
 )
 
-const WindowTitle = "PinTodo"
+const WindowTitle = "OopsDo"
 
 type Deps struct {
 	Window      platform.WindowController
@@ -293,7 +293,7 @@ func (a *App) handleIPCAction(act platform.IPCAction) {
 			}
 		}
 	case "reload":
-		// Triggered by PinTodo --mcp after mutating data.json on disk.
+		// Triggered by OopsDo --mcp after mutating data.json on disk.
 		a.mu.RLock()
 		path := a.dataPath
 		a.mu.RUnlock()
@@ -303,7 +303,7 @@ func (a *App) handleIPCAction(act platform.IPCAction) {
 			a.emitWorkspace()
 		}
 	case "agent_notify":
-		// Triggered by PinTodo --mcp when an AI agent marks a task as needs_input or notify=true.
+		// Triggered by OopsDo --mcp when an AI agent marks a task as needs_input or notify=true.
 		a.mu.RLock()
 		path := a.dataPath
 		a.mu.RUnlock()

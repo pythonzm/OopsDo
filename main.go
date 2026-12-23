@@ -11,11 +11,11 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 
-	"pintodo/internal/app"
-	"pintodo/internal/domain"
-	"pintodo/internal/mcp"
-	"pintodo/internal/platform"
-	"pintodo/internal/storage"
+	"oopsdo/internal/app"
+	"oopsdo/internal/domain"
+	"oopsdo/internal/mcp"
+	"oopsdo/internal/platform"
+	"oopsdo/internal/storage"
 )
 
 //go:embed all:frontend/dist
@@ -28,7 +28,7 @@ var trayIconICO []byte
 var appIconPNG []byte
 
 func main() {
-	// Stdio MCP server mode: `PinTodo.exe --mcp` (no GUI / WebView2 init).
+	// Stdio MCP server mode: `OopsDo.exe --mcp` (no GUI / WebView2 init).
 	if hasFlag(os.Args[1:], "--mcp") {
 		runMCPMode()
 		return
@@ -113,7 +113,7 @@ func main() {
 			WebviewIsTransparent: true,
 			WindowIsTranslucent:  true,
 			About: &mac.AboutInfo{
-				Title:   "PinTodo",
+				Title:   "OopsDo",
 				Message: "Lightweight Desktop Todo Widget & AI Agent HUD",
 				Icon:    appIconPNG,
 			},

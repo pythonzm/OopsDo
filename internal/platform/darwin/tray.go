@@ -12,8 +12,8 @@ import (
 	"sync"
 	"unsafe"
 
-	"pintodo/internal/domain"
-	"pintodo/internal/platform"
+	"oopsdo/internal/domain"
+	"oopsdo/internal/platform"
 )
 
 type Tray struct {
@@ -54,7 +54,7 @@ func (t *Tray) Start(iconPNG []byte, cb platform.TrayCallbacks) error {
 		ptr = (*C.uchar)(unsafe.Pointer(&iconPNG[0]))
 		length = C.int(len(iconPNG))
 	}
-	if C.pintodo_tray_start(ptr, length) == 0 {
+	if C.oopsdo_tray_start(ptr, length) == 0 {
 		return errors.New("failed to create macOS status bar item")
 	}
 	t.pushNativeState(pinMode, locked, locale)
@@ -85,7 +85,7 @@ func (t *Tray) SetLocale(locale string) {
 func (t *Tray) Recreate() {}
 
 func (t *Tray) Stop() {
-	C.pintodo_tray_stop()
+	C.oopsdo_tray_stop()
 	activeTrayMu.Lock()
 	if activeTray == t {
 		activeTray = nil
@@ -106,7 +106,7 @@ func (t *Tray) pushNativeState(pinMode domain.PinMode, locked bool, locale strin
 	if locale == "en" {
 		en = 1
 	}
-	C.pintodo_tray_update(C.int(top), C.int(lck), C.int(en))
+	C.oopsdo_tray_update(C.int(top), C.int(lck), C.int(en))
 }
 
 func (t *Tray) handleAction(action int) {

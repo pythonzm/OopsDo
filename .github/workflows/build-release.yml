@@ -1,4 +1,4 @@
-name: Build & Release PinTodo (Windows & macOS)
+name: Build & Release OopsDo (Windows & macOS)
 
 on:
   push:
@@ -47,7 +47,7 @@ jobs:
         run: |
           go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64,arm64
 
-      - name: Resolve Version & Build PinTodo (Windows amd64 & arm64)
+      - name: Resolve Version & Build OopsDo (Windows amd64 & arm64)
         run: |
           $ver = "0.2.6"
           if ($env:GITHUB_REF -like "refs/tags/v*") {
@@ -55,17 +55,17 @@ jobs:
           }
           "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-          $ldflags = "-w -s -H windowsgui -X pintodo/internal/updater.CurrentVersion=$ver"
+          $ldflags = "-w -s -H windowsgui -X oopsdo/internal/updater.CurrentVersion=$ver"
           New-Item -ItemType Directory -Force -Path build/bin | Out-Null
 
           $env:GOOS = "windows"
           $env:GOARCH = "amd64"
-          go build -tags desktop,production -ldflags $ldflags -o build/bin/PinTodo-windows-amd64.exe .
+          go build -tags desktop,production -ldflags $ldflags -o build/bin/OopsDo-windows-amd64.exe .
 
           $env:GOARCH = "arm64"
-          go build -tags desktop,production -ldflags $ldflags -o build/bin/PinTodo-windows-arm64.exe .
+          go build -tags desktop,production -ldflags $ldflags -o build/bin/OopsDo-windows-arm64.exe .
 
-          Get-Item build/bin/PinTodo-windows-*.exe | Select-Object Name, Length
+          Get-Item build/bin/OopsDo-windows-*.exe | Select-Object Name, Length
 
       - name: Pack Unsigned MSIX (x64 & arm64)
         env:
@@ -73,19 +73,19 @@ jobs:
           MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
           MSIX_PUBLISHER_DISPLAY: ${{ vars.MSIX_PUBLISHER_DISPLAY }}
         run: |
-          $idName = if ($env:MSIX_IDENTITY) { $env:MSIX_IDENTITY } else { "PinTodo.DesktopWidget" }
-          $pub    = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { "CN=PinTodo" }
-          $pubDis = if ($env:MSIX_PUBLISHER_DISPLAY) { $env:MSIX_PUBLISHER_DISPLAY } else { "PinTodo" }
-          .\scripts\build-msix.ps1 -Version $env:APP_VERSION -Arch x64   -ExePath build\bin\PinTodo-windows-amd64.exe -IdentityName $idName -Publisher $pub -PublisherDisplay $pubDis
-          .\scripts\build-msix.ps1 -Version $env:APP_VERSION -Arch arm64 -ExePath build\bin\PinTodo-windows-arm64.exe -IdentityName $idName -Publisher $pub -PublisherDisplay $pubDis
+          $idName = if ($env:MSIX_IDENTITY) { $env:MSIX_IDENTITY } else { "OopsDo.DesktopWidget" }
+          $pub    = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { "CN=OopsDo" }
+          $pubDis = if ($env:MSIX_PUBLISHER_DISPLAY) { $env:MSIX_PUBLISHER_DISPLAY } else { "OopsDo" }
+          .\scripts\build-msix.ps1 -Version $env:APP_VERSION -Arch x64   -ExePath build\bin\OopsDo-windows-amd64.exe -IdentityName $idName -Publisher $pub -PublisherDisplay $pubDis
+          .\scripts\build-msix.ps1 -Version $env:APP_VERSION -Arch arm64 -ExePath build\bin\OopsDo-windows-arm64.exe -IdentityName $idName -Publisher $pub -PublisherDisplay $pubDis
 
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: PinTodo-windows
+          name: OopsDo-windows
           path: |
-            build/bin/PinTodo-windows-amd64.exe
-            build/bin/PinTodo-windows-arm64.exe
+            build/bin/OopsDo-windows-amd64.exe
+            build/bin/OopsDo-windows-arm64.exe
             build/msix/*.msix
           if-no-files-found: error
 
@@ -132,7 +132,7 @@ jobs:
       - name: Upload macOS Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: PinTodo-macos
+          name: OopsDo-macos
           path: build/darwin/*.dmg
           if-no-files-found: error
 

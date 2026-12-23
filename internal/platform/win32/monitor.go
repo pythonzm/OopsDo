@@ -5,7 +5,7 @@ package win32
 import (
 	"unsafe"
 
-	"pintodo/internal/domain"
+	"oopsdo/internal/domain"
 )
 
 const (

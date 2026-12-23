@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"pintodo/internal/domain"
-	"pintodo/internal/storage"
+	"oopsdo/internal/domain"
+	"oopsdo/internal/storage"
 )
 
 const (
-	ServerName      = "pintodo"
+	ServerName      = "oopsdo"
 	ServerVersion   = "0.2.0"
 	ProtocolVersion = "2024-11-05"
 )
@@ -149,9 +149,9 @@ func (s *Server) dispatch(method string, params json.RawMessage) (any, *rpcError
 		return map[string]any{
 			"resources": []map[string]any{
 				{
-					"uri":         "pintodo://workspace",
-					"name":        "PinTodo Workspace",
-					"description": "Current lists and tasks stored in PinTodo",
+					"uri":         "oopsdo://workspace",
+					"name":        "OopsDo Workspace",
+					"description": "Current lists and tasks stored in OopsDo",
 					"mimeType":    "application/json",
 				},
 			},
@@ -164,7 +164,7 @@ func (s *Server) dispatch(method string, params json.RawMessage) (any, *rpcError
 		if err := json.Unmarshal(params, &readReq); err != nil {
 			return nil, &rpcError{Code: -32602, Message: err.Error()}
 		}
-		if readReq.URI != "pintodo://workspace" {
+		if readReq.URI != "oopsdo://workspace" {
 			return nil, &rpcError{Code: -32602, Message: "unknown resource URI: " + readReq.URI}
 		}
 		svc, err := s.loadService()
@@ -598,12 +598,12 @@ func toolDefinitions() []map[string]any {
 	return []map[string]any{
 		{
 			"name":        "list_lists",
-			"description": "List all PinTodo lists with active and completed task counts.",
+			"description": "List all OopsDo lists with active and completed task counts.",
 			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 		},
 		{
 			"name":        "list_tasks",
-			"description": "List PinTodo tasks with optional filters by list, completion, keyword query, overdue status, or live AI agent state.",
+			"description": "List OopsDo tasks with optional filters by list, completion, keyword query, overdue status, or live AI agent state.",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -618,7 +618,7 @@ func toolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "create_task",
-			"description": "Create a new task in PinTodo and immediately sync the running desktop widget.",
+			"description": "Create a new task in OopsDo and immediately sync the running desktop widget.",
 			"inputSchema": map[string]any{
 				"type":     "object",
 				"required": []string{"title"},
@@ -643,7 +643,7 @@ func toolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "update_task",
-			"description": "Update fields of an existing PinTodo task.",
+			"description": "Update fields of an existing OopsDo task.",
 			"inputSchema": map[string]any{
 				"type":     "object",
 				"required": []string{"taskId"},
@@ -679,7 +679,7 @@ func toolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "delete_task",
-			"description": "Delete a task from PinTodo.",
+			"description": "Delete a task from OopsDo.",
 			"inputSchema": map[string]any{
 				"type":     "object",
 				"required": []string{"taskId"},

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"pintodo/internal/domain"
+	"oopsdo/internal/domain"
 )
 
 func TestAtomicSaveBackupAndCorruptRollback(t *testing.T) {
@@ -85,5 +85,34 @@ func TestExportAndImportWorkspace(t *testing.T) {
 	}
 	if len(imported.Tasks) != 1 || imported.Tasks[0].Title != "导出测试" {
 		t.Fatalf("unexpected imported data: %+v", imported)
+	}
+}
+
+func TestMigrateLegacyPinTodoDirectory(t *testing.T) {
+	root := t.TempDir()
+	legacyDir := filepath.Join(root, LegacyAppDirName)
+	newDir := filepath.Join(root, AppDirName)
+	st := NewStore()
+
+	svc := domain.NewService(nil, time.Now)
+	_, _ = svc.CreateTask(domain.CreateTaskInput{Title: "历史任务保留"})
+	if err := st.SaveWorkspace(filepath.Join(legacyDir, DataFileName), svc.Snapshot()); err != nil {
+		t.Fatal(err)
+	}
+	cfg := domain.DefaultSettings()
+	cfg.Opacity = 0.66
+	if err := st.SaveSettings(filepath.Join(legacyDir, SettingsFileName), cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	migrateLegacyDir(legacyDir, newDir)
+
+	migratedWS, _, err := st.LoadWorkspace(filepath.Join(newDir, DataFileName))
+	if err != nil || len(migratedWS.Tasks) != 1 || migratedWS.Tasks[0].Title != "历史任务保留" {
+		t.Fatalf("expected legacy workspace migrated cleanly, got %+v err=%v", migratedWS.Tasks, err)
+	}
+	migratedCfg, err := st.LoadSettings(filepath.Join(newDir, SettingsFileName))
+	if err != nil || migratedCfg.Opacity != 0.66 {
+		t.Fatalf("expected legacy settings migrated cleanly, got %+v err=%v", migratedCfg, err)
 	}
 }

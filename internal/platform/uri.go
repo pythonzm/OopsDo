@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const ProtocolScheme = "pintodo"
+const ProtocolScheme = "oopsdo"
 
 // AllowedLinkSchemes enumerates explicit URI schemes permitted by OpenLink
 // in addition to http/https and existing local file paths.
@@ -95,8 +95,8 @@ func isValidSchemeToken(s string) bool {
 	return true
 }
 
-// ParseToastURI parses pintodo://open?taskId=..., pintodo://snooze?taskId=...&minutes=10,
-// or pintodo://complete?taskId=...
+// ParseToastURI parses oopsdo://open?taskId=..., oopsdo://snooze?taskId=...&minutes=10,
+// or oopsdo://complete?taskId=...
 func ParseToastURI(raw string) (IPCAction, bool) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {

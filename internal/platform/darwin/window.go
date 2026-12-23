@@ -14,8 +14,8 @@ import (
 	"time"
 	"unsafe"
 
-	"pintodo/internal/domain"
-	"pintodo/internal/platform"
+	"oopsdo/internal/domain"
+	"oopsdo/internal/platform"
 )
 
 const (
@@ -74,7 +74,7 @@ func (w *Window) setBoundsManaged(b domain.WindowBounds) {
 	w.mu.Lock()
 	w.selfMovingUntil = time.Now().Add(350 * time.Millisecond)
 	w.mu.Unlock()
-	C.pintodo_win_set_bounds(C.int(b.X), C.int(b.Y), C.int(b.Width), C.int(b.Height))
+	C.oopsdo_win_set_bounds(C.int(b.X), C.int(b.Y), C.int(b.Width), C.int(b.Height))
 }
 
 func (w *Window) Attach(windowTitle string, initial domain.Settings, cb platform.WindowCallbacks) error {
@@ -113,8 +113,8 @@ func (w *Window) Attach(windowTitle string, initial domain.Settings, cb platform
 		dark = 1
 	}
 
-	if C.pintodo_win_attach(cTitle, C.int(isTopmost), C.int(locked), C.int(dark)) == 0 {
-		return errors.New("could not locate PinTodo NSWindow")
+	if C.oopsdo_win_attach(cTitle, C.int(isTopmost), C.int(locked), C.int(dark)) == 0 {
+		return errors.New("could not locate OopsDo NSWindow")
 	}
 
 	w.mu.Lock()
@@ -164,9 +164,9 @@ func (w *Window) ApplyPinMode(mode domain.PinMode) error {
 		return nil
 	}
 	if mode == domain.PinModeTopmost {
-		C.pintodo_win_set_pin_mode(1)
+		C.oopsdo_win_set_pin_mode(1)
 	} else {
-		C.pintodo_win_set_pin_mode(0)
+		C.oopsdo_win_set_pin_mode(0)
 	}
 	return nil
 }
@@ -180,9 +180,9 @@ func (w *Window) SetPositionLocked(locked bool) {
 		return
 	}
 	if locked {
-		C.pintodo_win_set_locked(1)
+		C.oopsdo_win_set_locked(1)
 	} else {
-		C.pintodo_win_set_locked(0)
+		C.oopsdo_win_set_locked(0)
 	}
 }
 
@@ -366,9 +366,9 @@ func (w *Window) AnchorToCorner(corner domain.AnchorCorner) (domain.WindowBounds
 
 func (w *Window) SetDarkMode(dark bool) {
 	if dark {
-		C.pintodo_win_set_dark_mode(1)
+		C.oopsdo_win_set_dark_mode(1)
 	} else {
-		C.pintodo_win_set_dark_mode(0)
+		C.oopsdo_win_set_dark_mode(0)
 	}
 }
 
@@ -384,19 +384,19 @@ func (w *Window) ShowAndFocus() {
 		_, _ = w.SetEdgePreview(true, exp, side)
 	}
 	if isTopmost {
-		C.pintodo_win_show_focus(1)
+		C.oopsdo_win_show_focus(1)
 	} else {
-		C.pintodo_win_show_focus(0)
+		C.oopsdo_win_show_focus(0)
 	}
 }
 
 func (w *Window) Hide() {
-	C.pintodo_win_hide()
+	C.oopsdo_win_hide()
 }
 
 func (w *Window) GetBounds() (domain.WindowBounds, error) {
 	var x, y, width, height C.int
-	if C.pintodo_win_get_bounds(&x, &y, &width, &height) == 0 {
+	if C.oopsdo_win_get_bounds(&x, &y, &width, &height) == 0 {
 		return domain.WindowBounds{}, errors.New("window not attached")
 	}
 	return domain.WindowBounds{
@@ -425,13 +425,13 @@ func (w *Window) ClampToWorkArea() (domain.WindowBounds, error) {
 }
 
 func (w *Window) IsSystemDarkTheme() bool {
-	return C.pintodo_win_is_system_dark() != 0
+	return C.oopsdo_win_is_system_dark() != 0
 }
 
 func (w *Window) Close() {
 	w.closeOnce.Do(func() {
 		close(w.stopCh)
-		C.pintodo_win_detach()
+		C.oopsdo_win_detach()
 		activeWindowMu.Lock()
 		if activeWindow == w {
 			activeWindow = nil
@@ -510,7 +510,7 @@ func (w *Window) edgeAndDragWatcherLoop(initial domain.WindowBounds) {
 		}
 
 		var mx, my, leftDown C.int
-		C.pintodo_win_get_mouse(&mx, &my, &leftDown)
+		C.oopsdo_win_get_mouse(&mx, &my, &leftDown)
 		mouseX, mouseY := int(mx), int(my)
 		lbtn := leftDown != 0
 
@@ -598,7 +598,7 @@ func (w *Window) edgeAndDragWatcherLoop(initial domain.WindowBounds) {
 
 func getWorkAreaForBounds(b domain.WindowBounds) workArea {
 	var wx, wy, ww, wh C.int
-	if C.pintodo_win_get_work_area(C.int(b.X), C.int(b.Y), C.int(b.Width), C.int(b.Height), &wx, &wy, &ww, &wh) == 0 {
+	if C.oopsdo_win_get_work_area(C.int(b.X), C.int(b.Y), C.int(b.Width), C.int(b.Height), &wx, &wy, &ww, &wh) == 0 {
 		return workArea{}
 	}
 	return workArea{X: int(wx), Y: int(wy), W: int(ww), H: int(wh), ok: true}

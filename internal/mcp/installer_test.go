@@ -11,7 +11,7 @@ func TestMCPInstallerPreservesExistingKeysAndBacksUp(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
 	appData := filepath.Join(root, "appdata")
-	exe := filepath.Join(root, "apps", "PinTodo.exe")
+	exe := filepath.Join(root, "apps", "OopsDo.exe")
 
 	env := ClientEnv{
 		HomeDir: home,
@@ -90,7 +90,7 @@ func TestMCPInstallerPreservesExistingKeysAndBacksUp(t *testing.T) {
 
 	// Moving exe path should flag NeedsUpdate on DetectClients.
 	movedEnv := env
-	movedEnv.ExePath = filepath.Join(root, "apps-v2", "PinTodo.exe")
+	movedEnv.ExePath = filepath.Join(root, "apps-v2", "OopsDo.exe")
 	for _, s := range DetectClients(movedEnv) {
 		if s.ID == ClientClaudeCode && (!s.Installed || !s.NeedsUpdate) {
 			t.Fatalf("expected NeedsUpdate=true after exe moved, got %+v", s)
@@ -112,7 +112,7 @@ func TestMCPInstallerPreservesExistingKeysAndBacksUp(t *testing.T) {
 	_ = json.Unmarshal(raw, &parsed)
 	servers = parsed["mcpServers"].(map[string]any)
 	if _, exists := servers[ServerName]; exists {
-		t.Fatalf("expected pintodo entry removed after uninstall")
+		t.Fatalf("expected oopsdo entry removed after uninstall")
 	}
 	if _, exists := servers["other"]; !exists {
 		t.Fatalf("expected 'other' entry preserved after uninstall")
@@ -126,7 +126,7 @@ func TestMCPInstallerRefusesCorruptJSON(t *testing.T) {
 	corrupt := filepath.Join(home, ".claude.json")
 	_ = os.WriteFile(corrupt, []byte("{ invalid json"), 0o600)
 
-	env := ClientEnv{HomeDir: home, AppData: root, ExePath: filepath.Join(root, "PinTodo.exe")}
+	env := ClientEnv{HomeDir: home, AppData: root, ExePath: filepath.Join(root, "OopsDo.exe")}
 	if _, err := InstallClient(env, ClientClaudeCode); err == nil {
 		t.Fatalf("expected error when target JSON is malformed")
 	}

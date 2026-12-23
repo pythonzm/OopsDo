@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"pintodo/internal/storage"
+	"oopsdo/internal/storage"
 )
 
 func TestMCPStdioCreateListCompleteAndNotify(t *testing.T) {

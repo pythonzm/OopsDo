@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"pintodo/internal/platform"
+	"oopsdo/internal/platform"
 )
 
 type InstanceLock struct {
@@ -26,8 +26,8 @@ type InstanceLock struct {
 func ipcPathsForCurrentUser() (lockPath, sockPath string) {
 	uid := os.Getuid()
 	tmp := os.TempDir()
-	return filepath.Join(tmp, fmt.Sprintf("pintodo-instance-%d.lock", uid)),
-		filepath.Join(tmp, fmt.Sprintf("pintodo-ipc-%d.sock", uid))
+	return filepath.Join(tmp, fmt.Sprintf("oopsdo-instance-%d.lock", uid)),
+		filepath.Join(tmp, fmt.Sprintf("oopsdo-ipc-%d.sock", uid))
 }
 
 // AcquireSingleInstance acquires a per-user flock lock so only one GUI instance runs.

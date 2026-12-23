@@ -68,7 +68,7 @@ export function EdgeCapsule({
         <span className="truncate font-mono text-[11px] font-medium text-[var(--text-primary)]">
           {focusActive
             ? `${formatClock(focusRemainingSec)}${focus.taskTitle ? ` · ${focus.taskTitle}` : ""}`
-            : `PinTodo · ${activeCount}`}
+            : `OopsDo · ${activeCount}`}
         </span>
         <ChevronDown className="h-3 w-3 shrink-0 text-[var(--text-secondary)]" />
       </div>

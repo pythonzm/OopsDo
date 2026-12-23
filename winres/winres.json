@@ -10,10 +10,10 @@
     "#1": {
       "0409": {
         "identity": {
-          "name": "PinTodo",
+          "name": "OopsDo",
           "version": "0.1.0.0"
         },
-        "description": "PinTodo - Windows 桌面待办小工具",
+        "description": "OopsDo - Windows 桌面待办小工具",
         "minimum-os": "win10",
         "execution-level": "as invoker",
         "ui-access": false,
@@ -41,13 +41,13 @@
         "info": {
           "0409": {
             "Comments": "Lightweight Windows 11 desktop-pinned todo widget",
-            "CompanyName": "PinTodo",
-            "FileDescription": "PinTodo - Windows Desktop Todo Widget",
+            "CompanyName": "OopsDo",
+            "FileDescription": "OopsDo - Windows Desktop Todo Widget",
             "FileVersion": "0.1.0.0",
-            "InternalName": "PinTodo",
-            "LegalCopyright": "Copyright © 2026 PinTodo",
-            "OriginalFilename": "PinTodo.exe",
-            "ProductName": "PinTodo",
+            "InternalName": "OopsDo",
+            "LegalCopyright": "Copyright © 2026 OopsDo",
+            "OriginalFilename": "OopsDo.exe",
+            "ProductName": "OopsDo",
             "ProductVersion": "0.1.0.0"
           }
         }

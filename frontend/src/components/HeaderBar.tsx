@@ -53,7 +53,7 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
           title={isTopmost ? t("header.pinTopmost") : t("header.pinDesktop")}
         />
         <span className="truncate text-[13px] font-semibold tracking-tight">
-          {settings.collapsed ? activeListName : "PinTodo"}
+          {settings.collapsed ? activeListName : "OopsDo"}
         </span>
         <span className="rounded-full bg-[var(--panel-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
           {activeCount}

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"pintodo/internal/domain"
+	"oopsdo/internal/domain"
 )
 
 func TestMergeWorkspacesLWWAndTombstones(t *testing.T) {
@@ -125,15 +125,15 @@ func TestWebDAVClientSyncLifecycleAndAuth(t *testing.T) {
 	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 
 	// Bad credentials must fail.
-	badCfg := domain.WebDAVConfig{Endpoint: srv.URL + "/dav/PinTodo", Username: "alice", Password: "wrong"}
+	badCfg := domain.WebDAVConfig{Endpoint: srv.URL + "/dav/OopsDo", Username: "alice", Password: "wrong"}
 	if _, err := client.TestConnection(context.Background(), badCfg); err == nil {
 		t.Fatalf("expected auth error on bad password")
 	}
 
 	// Good credentials pass TestConnection even on 404.
-	cfg := domain.WebDAVConfig{Enabled: true, Endpoint: srv.URL + "/dav/PinTodo", Username: "alice", Password: "secret"}
+	cfg := domain.WebDAVConfig{Enabled: true, Endpoint: srv.URL + "/dav/OopsDo", Username: "alice", Password: "secret"}
 	resolved, err := client.TestConnection(context.Background(), cfg)
-	if err != nil || resolved != srv.URL+"/dav/PinTodo/"+DefaultRemoteFilename {
+	if err != nil || resolved != srv.URL+"/dav/OopsDo/"+DefaultRemoteFilename {
 		t.Fatalf("TestConnection failed: url=%q err=%v", resolved, err)
 	}
 

@@ -9,8 +9,8 @@ import (
 	"syscall"
 	"unsafe"
 
-	"pintodo/internal/domain"
-	"pintodo/internal/platform"
+	"oopsdo/internal/domain"
+	"oopsdo/internal/platform"
 )
 
 const (
@@ -114,7 +114,7 @@ func (t *Tray) runLoop(iconICO []byte, ready chan<- error) {
 	defer close(t.doneCh)
 
 	hInst, _, _ := procGetModuleHandleW.Call(0)
-	className := utf16Ptr("PinTodoTrayWindowClass")
+	className := utf16Ptr("OopsDoTrayWindowClass")
 	t.wndProc = syscall.NewCallback(trayWndProc)
 
 	wc := WNDCLASSEXW{
@@ -128,7 +128,7 @@ func (t *Tray) runLoop(iconICO []byte, ready chan<- error) {
 	hwnd, _, err := procCreateWindowExW.Call(
 		0,
 		uintptr(unsafe.Pointer(className)),
-		uintptr(unsafe.Pointer(utf16Ptr("PinTodoTray"))),
+		uintptr(unsafe.Pointer(utf16Ptr("OopsDoTray"))),
 		0,
 		0, 0, 0, 0,
 		0, 0, hInst, 0,
@@ -184,9 +184,9 @@ func (t *Tray) addNotifyIcon() {
 	nid.UFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP
 	nid.UCallbackMessage = wmTrayIcon
 	nid.HIcon = hIcon
-	tipStr := "PinTodo — 桌面待办"
+	tipStr := "OopsDo — 桌面待办"
 	if isEn {
-		tipStr = "PinTodo — Desktop Todo"
+		tipStr = "OopsDo — Desktop Todo"
 	}
 	tip, _ := syscall.UTF16FromString(tipStr)
 	copy(nid.SzTip[:], tip)
@@ -207,9 +207,9 @@ func (t *Tray) updateTooltip() {
 	nid.HWnd = hwnd
 	nid.UID = trayIconID
 	nid.UFlags = NIF_TIP | NIF_SHOWTIP
-	tipStr := "PinTodo — 桌面待办"
+	tipStr := "OopsDo — 桌面待办"
 	if isEn {
-		tipStr = "PinTodo — Desktop Todo"
+		tipStr = "OopsDo — Desktop Todo"
 	}
 	tip, _ := syscall.UTF16FromString(tipStr)
 	copy(nid.SzTip[:], tip)
@@ -253,17 +253,17 @@ func (t *Tray) showContextMenu() {
 		procAppendMenuW.Call(menu, flags, id, textPtr)
 	}
 
-	lblShow := "显示 / 聚焦 PinTodo"
+	lblShow := "显示 / 聚焦 OopsDo"
 	lblTopmost := "始终置顶"
 	lblLock := "锁定位置"
 	lblSettings := "设置..."
-	lblQuit := "退出 PinTodo"
+	lblQuit := "退出 OopsDo"
 	if isEn {
-		lblShow = "Show / Focus PinTodo"
+		lblShow = "Show / Focus OopsDo"
 		lblTopmost = "Always on Top"
 		lblLock = "Lock Position"
 		lblSettings = "Settings..."
-		lblQuit = "Quit PinTodo"
+		lblQuit = "Quit OopsDo"
 	}
 
 	appendMenuItem(MF_STRING, trayMenuShow, lblShow)

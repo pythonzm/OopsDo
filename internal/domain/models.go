@@ -236,7 +236,7 @@ type HotkeyConfig struct {
 
 type WebDAVConfig struct {
 	Enabled         bool   `json:"enabled"`
-	Endpoint        string `json:"endpoint"`        // e.g. https://dav.jianguoyun.com/dav/PinTodo/data.json
+	Endpoint        string `json:"endpoint"`        // e.g. https://dav.jianguoyun.com/dav/OopsDo/data.json
 	Username        string `json:"username"`
 	Password        string `json:"password"`
 	IntervalMinutes int    `json:"intervalMinutes"` // 0 = manual only, >= 1 = background sync

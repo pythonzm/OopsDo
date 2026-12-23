@@ -8,7 +8,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"pintodo/internal/platform"
+	"oopsdo/internal/platform"
 )
 
 type ShellOpener struct{}

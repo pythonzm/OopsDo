@@ -17,10 +17,10 @@ import (
 	"github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
 
-	"pintodo/internal/platform"
+	"oopsdo/internal/platform"
 )
 
-const singleInstanceMutexName = `Local\PinTodo_SingleInstance_v1`
+const singleInstanceMutexName = `Local\OopsDo_SingleInstance_v1`
 
 type InstanceLock struct {
 	mutex    windows.Handle
@@ -35,11 +35,11 @@ func pipeNameForCurrentUser() string {
 		id = u.Uid
 	}
 	sum := sha256.Sum256([]byte(id))
-	return `\\.\pipe\PinTodo_IPC_` + hex.EncodeToString(sum[:8])
+	return `\\.\pipe\OopsDo_IPC_` + hex.EncodeToString(sum[:8])
 }
 
 // AcquireSingleInstance returns (lock, true, nil) if this process is the primary instance,
-// or (nil, false, nil) if another PinTodo instance is already running.
+// or (nil, false, nil) if another OopsDo instance is already running.
 func AcquireSingleInstance() (*InstanceLock, bool, error) {
 	namePtr, err := windows.UTF16PtrFromString(singleInstanceMutexName)
 	if err != nil {

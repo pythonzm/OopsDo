@@ -14,7 +14,7 @@
     ProcessorArchitecture="__MSIX_ARCH__" />
 
   <Properties>
-    <DisplayName>PinTodo</DisplayName>
+    <DisplayName>OopsDo</DisplayName>
     <PublisherDisplayName>__MSIX_PUBLISHER_DISPLAY__</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -30,11 +30,11 @@
 
   <Applications>
     <Application
-      Id="PinTodo"
-      Executable="PinTodo.exe"
+      Id="OopsDo"
+      Executable="OopsDo.exe"
       EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="PinTodo"
+        DisplayName="OopsDo"
         Description="Windows 11 desktop-pinned todo widget, edge focus capsule, and AI agent HUD."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -43,16 +43,16 @@
       </uap:VisualElements>
       <Extensions>
         <uap:Extension Category="windows.protocol">
-          <uap:Protocol Name="pintodo">
-            <uap:DisplayName>PinTodo Action Protocol</uap:DisplayName>
+          <uap:Protocol Name="oopsdo">
+            <uap:DisplayName>OopsDo Action Protocol</uap:DisplayName>
           </uap:Protocol>
         </uap:Extension>
         <uap3:Extension
           Category="windows.appExecutionAlias"
-          Executable="PinTodo.exe"
+          Executable="OopsDo.exe"
           EntryPoint="Windows.FullTrustApplication">
           <uap3:AppExecutionAlias>
-            <desktop:ExecutionAlias Alias="pintodo.exe" />
+            <desktop:ExecutionAlias Alias="oopsdo.exe" />
           </uap3:AppExecutionAlias>
         </uap3:Extension>
       </Extensions>

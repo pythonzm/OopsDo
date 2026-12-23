@@ -37,10 +37,10 @@ func TestCheckerDetectsNewerReleaseAndPrefersMSIX(t *testing.T) {
   "draft": false,
   "prerelease": false,
   "assets": [
-    {"name": "PinTodo-windows-amd64.exe", "browser_download_url": "https://example.com/PinTodo-amd64.exe"},
-    {"name": "PinTodo-0.4.0-x64.msix", "browser_download_url": "https://example.com/PinTodo-x64.msix"},
-    {"name": "PinTodo-0.4.0-arm64.msix", "browser_download_url": "https://example.com/PinTodo-arm64.msix"},
-    {"name": "PinTodo-0.4.0-darwin-universal.dmg", "browser_download_url": "https://example.com/PinTodo-darwin-universal.dmg"}
+    {"name": "OopsDo-windows-amd64.exe", "browser_download_url": "https://example.com/OopsDo-amd64.exe"},
+    {"name": "OopsDo-0.4.0-x64.msix", "browser_download_url": "https://example.com/OopsDo-x64.msix"},
+    {"name": "OopsDo-0.4.0-arm64.msix", "browser_download_url": "https://example.com/OopsDo-arm64.msix"},
+    {"name": "OopsDo-0.4.0-darwin-universal.dmg", "browser_download_url": "https://example.com/OopsDo-darwin-universal.dmg"}
   ]
 }`))
 	}))
@@ -68,11 +68,11 @@ func TestCheckerDetectsNewerReleaseAndPrefersMSIX(t *testing.T) {
 
 func TestSelectAssetURLByPlatformAndArch(t *testing.T) {
 	assets := []assetEntry{
-		{Name: "PinTodo-windows-amd64.exe", URL: "https://ex/win-amd64.exe"},
-		{Name: "PinTodo-windows-arm64.exe", URL: "https://ex/win-arm64.exe"},
-		{Name: "PinTodo-0.4.0-x64.msix", URL: "https://ex/win-x64.msix"},
-		{Name: "PinTodo-0.4.0-arm64.msix", URL: "https://ex/win-arm64.msix"},
-		{Name: "PinTodo-0.4.0-darwin-universal.dmg", URL: "https://ex/mac-universal.dmg"},
+		{Name: "OopsDo-windows-amd64.exe", URL: "https://ex/win-amd64.exe"},
+		{Name: "OopsDo-windows-arm64.exe", URL: "https://ex/win-arm64.exe"},
+		{Name: "OopsDo-0.4.0-x64.msix", URL: "https://ex/win-x64.msix"},
+		{Name: "OopsDo-0.4.0-arm64.msix", URL: "https://ex/win-arm64.msix"},
+		{Name: "OopsDo-0.4.0-darwin-universal.dmg", URL: "https://ex/mac-universal.dmg"},
 	}
 
 	if got := selectAssetURL(assets, "windows", "amd64"); got != "https://ex/win-x64.msix" {

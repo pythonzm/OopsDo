@@ -1,4 +1,4 @@
-# PinTodo
+# OopsDo
 
 A lightweight Windows desktop todo widget that anchors to a chosen screen region, toggles between staying on the desktop surface and floating above all windows, and manages prioritized tasks with reminders.
 

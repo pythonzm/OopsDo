@@ -10,8 +10,8 @@ import (
 	"sync"
 	"unsafe"
 
-	"pintodo/internal/domain"
-	"pintodo/internal/platform"
+	"oopsdo/internal/domain"
+	"oopsdo/internal/platform"
 )
 
 const (

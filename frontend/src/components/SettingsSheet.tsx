@@ -169,7 +169,7 @@ export function SettingsSheet() {
       JSON.stringify(
         {
           mcpServers: {
-            pintodo: { command: "PinTodo.exe", args: ["--mcp"] },
+            oopsdo: { command: "OopsDo.exe", args: ["--mcp"] },
           },
         },
         null,
@@ -556,8 +556,8 @@ export function SettingsSheet() {
             <div className="mt-0.5 break-all font-mono text-[10px] text-[var(--text-secondary)]">
               {resolvedDataPath ||
                 (IS_MAC
-                  ? "~/Library/Application Support/PinTodo/data.json"
-                  : "%APPDATA%\\PinTodo\\data.json")}
+                  ? "~/Library/Application Support/OopsDo/data.json"
+                  : "%APPDATA%\\OopsDo\\data.json")}
             </div>
             <div className="mt-2 flex gap-1.5">
               <button

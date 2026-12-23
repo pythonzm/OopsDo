@@ -3,8 +3,8 @@
 package main
 
 import (
-	"pintodo/internal/app"
-	"pintodo/internal/platform"
+	"oopsdo/internal/app"
+	"oopsdo/internal/platform"
 )
 
 func initSingleInstance(_ platform.IPCAction, _ bool) (func(), bool) {

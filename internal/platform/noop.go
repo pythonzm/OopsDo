@@ -1,6 +1,6 @@
 package platform
 
-import "pintodo/internal/domain"
+import "oopsdo/internal/domain"
 
 type NoopWindow struct {
 	bounds domain.WindowBounds

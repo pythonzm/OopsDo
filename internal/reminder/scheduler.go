@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"pintodo/internal/domain"
+	"oopsdo/internal/domain"
 )
 
 const maxHeartbeatInterval = 5 * time.Minute

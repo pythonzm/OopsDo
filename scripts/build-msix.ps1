@@ -5,10 +5,10 @@ param(
     [ValidateSet("x64", "arm64")]
     [string]$Arch = "x64",
 
-    [string]$ExePath = "build\bin\PinTodo.exe",
-    [string]$IdentityName = "PinTodo.DesktopWidget",
-    [string]$Publisher = "CN=PinTodo",
-    [string]$PublisherDisplay = "PinTodo",
+    [string]$ExePath = "build\bin\OopsDo.exe",
+    [string]$IdentityName = "OopsDo.DesktopWidget",
+    [string]$Publisher = "CN=OopsDo",
+    [string]$PublisherDisplay = "OopsDo",
     [string]$OutDir = "build\msix"
 )
 
@@ -29,7 +29,7 @@ $assetsDir = Join-Path $staging "Assets"
 if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
 New-Item -ItemType Directory -Force -Path $assetsDir | Out-Null
 
-Copy-Item $ExePath (Join-Path $staging "PinTodo.exe")
+Copy-Item $ExePath (Join-Path $staging "OopsDo.exe")
 
 # Generate required MSIX PNG assets from build/appicon.png using System.Drawing
 Add-Type -AssemblyName System.Drawing
@@ -74,7 +74,7 @@ if (-not $sdkBins) {
 }
 $makeappx = $sdkBins[0].FullName
 
-$outMsix = Join-Path $OutDir "PinTodo-$cleanVer-$Arch.msix"
+$outMsix = Join-Path $OutDir "OopsDo-$cleanVer-$Arch.msix"
 if (Test-Path $outMsix) { Remove-Item -Force $outMsix }
 
 Write-Host "==> Packing MSIX ($Arch) with $makeappx..."

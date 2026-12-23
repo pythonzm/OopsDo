@@ -1,4 +1,4 @@
-module pintodo
+module oopsdo
 
 go 1.24
 

@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"pintodo/internal/domain"
+	"oopsdo/internal/domain"
 )
 
-const DefaultRemoteFilename = "pintodo-data.json"
+const DefaultRemoteFilename = "oopsdo-data.json"
 
 type SyncResult struct {
 	SyncedAt        time.Time `json:"syncedAt"`
@@ -376,5 +376,5 @@ func applyAuth(req *http.Request, cfg domain.WebDAVConfig) {
 	if cfg.Username != "" || cfg.Password != "" {
 		req.SetBasicAuth(cfg.Username, cfg.Password)
 	}
-	req.Header.Set("User-Agent", "PinTodo/WebDAV")
+	req.Header.Set("User-Agent", "OopsDo/WebDAV")
 }

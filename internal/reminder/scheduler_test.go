@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"pintodo/internal/domain"
+	"oopsdo/internal/domain"
 )
 
 type mockNotifier struct {

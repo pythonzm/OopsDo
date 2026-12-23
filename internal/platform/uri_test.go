@@ -10,12 +10,12 @@ func TestParseToastURI(t *testing.T) {
 		wantTask string
 		wantMins int
 	}{
-		{"pintodo://open", true, "open", "", 0},
-		{"pintodo://open?taskId=abc-1", true, "open", "abc-1", 0},
-		{"pintodo://snooze?taskId=abc-1&minutes=10", true, "snooze", "abc-1", 10},
-		{"pintodo://snooze?taskId=abc-1", true, "snooze", "abc-1", 10},
-		{"pintodo://complete?taskId=abc-1", true, "complete", "abc-1", 0},
-		{"pintodo://complete", false, "", "", 0},
+		{"oopsdo://open", true, "open", "", 0},
+		{"oopsdo://open?taskId=abc-1", true, "open", "abc-1", 0},
+		{"oopsdo://snooze?taskId=abc-1&minutes=10", true, "snooze", "abc-1", 10},
+		{"oopsdo://snooze?taskId=abc-1", true, "snooze", "abc-1", 10},
+		{"oopsdo://complete?taskId=abc-1", true, "complete", "abc-1", 0},
+		{"oopsdo://complete", false, "", "", 0},
 		{"https://example.com", false, "", "", 0},
 	}
 

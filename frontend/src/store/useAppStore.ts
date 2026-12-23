@@ -45,8 +45,8 @@ const INITIAL_FOCUS: FocusState = {
   pausedRemainingSec: 25 * 60,
 };
 
-const FOCUS_STORAGE_KEY = "pintodo:focus:v1";
-const FOCUS_SOUND_KEY = "pintodo:focusSound:v1";
+const FOCUS_STORAGE_KEY = "oopsdo:focus:v1";
+const FOCUS_SOUND_KEY = "oopsdo:focusSound:v1";
 
 function loadPersistedFocus(): FocusState {
   try {

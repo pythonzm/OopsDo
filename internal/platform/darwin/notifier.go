@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"pintodo/internal/domain"
+	"oopsdo/internal/domain"
 )
 
 type Notifier struct {
@@ -61,7 +61,7 @@ func (n *Notifier) NotifyTask(task domain.Task, listName string) error {
 			subtitle = fmt.Sprintf("%s · 截止 %s", subtitle, dueStr)
 		}
 	}
-	return postMacNotification("PinTodo", subtitle, task.Title)
+	return postMacNotification("OopsDo", subtitle, task.Title)
 }
 
 func (n *Notifier) NotifyMissedSummary(tasks []domain.Task) error {
@@ -89,7 +89,7 @@ func (n *Notifier) NotifyMissedSummary(tasks []domain.Task) error {
 	if isEn {
 		subtitle = fmt.Sprintf("%d missed reminder(s)", len(tasks))
 	}
-	return postMacNotification("PinTodo", subtitle, body)
+	return postMacNotification("OopsDo", subtitle, body)
 }
 
 func (n *Notifier) NotifyFocusFinished(title, body string) error {
@@ -100,7 +100,7 @@ func (n *Notifier) NotifyFocusFinished(title, body string) error {
 			title = "专注计时已结束"
 		}
 	}
-	return postMacNotification("PinTodo", title, body)
+	return postMacNotification("OopsDo", title, body)
 }
 
 func postMacNotification(title, subtitle, body string) error {

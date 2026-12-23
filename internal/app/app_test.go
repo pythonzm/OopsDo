@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"pintodo/internal/domain"
-	"pintodo/internal/platform"
-	"pintodo/internal/reminder"
-	"pintodo/internal/storage"
+	"oopsdo/internal/domain"
+	"oopsdo/internal/platform"
+	"oopsdo/internal/reminder"
+	"oopsdo/internal/storage"
 )
 
 func newTestApp(t *testing.T) *App {

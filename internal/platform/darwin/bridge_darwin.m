@@ -40,34 +40,34 @@ static void cocoaRectToTopLeft(NSRect r, int *x, int *y, int *w, int *h) {
 // Window Delegate / Observers
 // ============================================================================
 
-@interface PinTodoWindowObserver : NSObject
+@interface OopsDoWindowObserver : NSObject
 @property (nonatomic, weak) NSWindow *targetWindow;
 @property (nonatomic, assign) BOOL isTopmost;
 @end
 
-@implementation PinTodoWindowObserver
+@implementation OopsDoWindowObserver
 
 - (void)onWindowMovedOrResized:(NSNotification *)note {
     NSWindow *win = self.targetWindow;
     if (!win) return;
     int x = 0, y = 0, w = 0, h = 0;
     cocoaRectToTopLeft(win.frame, &x, &y, &w, &h);
-    pintodoDarwinOnBoundsChanged(x, y, w, h);
+    oopsdoDarwinOnBoundsChanged(x, y, w, h);
 }
 
 - (void)onPowerWake:(NSNotification *)note {
-    pintodoDarwinOnPowerResume();
+    oopsdoDarwinOnPowerResume();
 }
 
 - (void)onThemeChanged:(NSNotification *)note {
-    int dark = pintodo_win_is_system_dark();
-    pintodoDarwinOnThemeChanged(dark);
+    int dark = oopsdo_win_is_system_dark();
+    oopsdoDarwinOnThemeChanged(dark);
 }
 
 @end
 
 static NSWindow *gMainWindow = nil;
-static PinTodoWindowObserver *gWinObserver = nil;
+static OopsDoWindowObserver *gWinObserver = nil;
 
 static NSWindow *locateAppWindow(NSString *title) {
     for (NSWindow *w in [NSApp windows]) {
@@ -118,11 +118,11 @@ static void applyWindowDarkMode(NSWindow *win, BOOL dark) {
     [win setAppearance:[NSAppearance appearanceNamed:name]];
 }
 
-int pintodo_win_attach(const char* title, int isTopmost, int locked, int darkMode) {
-    NSString *titleStr = title ? [NSString stringWithUTF8String:title] : @"PinTodo";
+int oopsdo_win_attach(const char* title, int isTopmost, int locked, int darkMode) {
+    NSString *titleStr = title ? [NSString stringWithUTF8String:title] : @"OopsDo";
     __block int ok = 0;
     runOnMainSync(^{
-        // Hide from Dock & Cmd+Tab so PinTodo acts as a resident desktop widget + menu bar utility.
+        // Hide from Dock & Cmd+Tab so OopsDo acts as a resident desktop widget + menu bar utility.
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 
         NSWindow *win = locateAppWindow(titleStr);
@@ -142,7 +142,7 @@ int pintodo_win_attach(const char* title, int isTopmost, int locked, int darkMod
         applyWindowDarkMode(win, darkMode != 0);
 
         if (!gWinObserver) {
-            gWinObserver = [[PinTodoWindowObserver alloc] init];
+            gWinObserver = [[OopsDoWindowObserver alloc] init];
         }
         gWinObserver.targetWindow = win;
         gWinObserver.isTopmost = (isTopmost != 0);
@@ -178,7 +178,7 @@ int pintodo_win_attach(const char* title, int isTopmost, int locked, int darkMod
     return ok;
 }
 
-void pintodo_win_set_pin_mode(int isTopmost) {
+void oopsdo_win_set_pin_mode(int isTopmost) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!gMainWindow) return;
         if (gWinObserver) gWinObserver.isTopmost = (isTopmost != 0);
@@ -186,21 +186,21 @@ void pintodo_win_set_pin_mode(int isTopmost) {
     });
 }
 
-void pintodo_win_set_locked(int locked) {
+void oopsdo_win_set_locked(int locked) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!gMainWindow) return;
         applyWindowLock(gMainWindow, locked != 0);
     });
 }
 
-void pintodo_win_set_dark_mode(int darkMode) {
+void oopsdo_win_set_dark_mode(int darkMode) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!gMainWindow) return;
         applyWindowDarkMode(gMainWindow, darkMode != 0);
     });
 }
 
-void pintodo_win_set_bounds(int x, int y, int w, int h) {
+void oopsdo_win_set_bounds(int x, int y, int w, int h) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!gMainWindow) return;
         NSRect rect = topLeftToCocoaRect(x, y, w, h);
@@ -208,7 +208,7 @@ void pintodo_win_set_bounds(int x, int y, int w, int h) {
     });
 }
 
-int pintodo_win_get_bounds(int* x, int* y, int* w, int* h) {
+int oopsdo_win_get_bounds(int* x, int* y, int* w, int* h) {
     __block int ok = 0;
     runOnMainSync(^{
         if (!gMainWindow) return;
@@ -218,7 +218,7 @@ int pintodo_win_get_bounds(int* x, int* y, int* w, int* h) {
     return ok;
 }
 
-int pintodo_win_get_work_area(int refX, int refY, int refW, int refH, int* wx, int* wy, int* ww, int* wh) {
+int oopsdo_win_get_work_area(int refX, int refY, int refW, int refH, int* wx, int* wy, int* ww, int* wh) {
     __block int ok = 0;
     runOnMainSync(^{
         NSRect refRect = topLeftToCocoaRect(refX, refY, refW, refH);
@@ -243,7 +243,7 @@ int pintodo_win_get_work_area(int refX, int refY, int refW, int refH, int* wx, i
     return ok;
 }
 
-void pintodo_win_get_mouse(int* mx, int* my, int* leftDown) {
+void oopsdo_win_get_mouse(int* mx, int* my, int* leftDown) {
     runOnMainSync(^{
         NSPoint pt = [NSEvent mouseLocation];
         CGFloat ph = primaryScreenHeight();
@@ -253,7 +253,7 @@ void pintodo_win_get_mouse(int* mx, int* my, int* leftDown) {
     });
 }
 
-void pintodo_win_show_focus(int isTopmost) {
+void oopsdo_win_show_focus(int isTopmost) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!gMainWindow) return;
         [NSApp activateIgnoringOtherApps:YES];
@@ -262,14 +262,14 @@ void pintodo_win_show_focus(int isTopmost) {
     });
 }
 
-void pintodo_win_hide(void) {
+void oopsdo_win_hide(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!gMainWindow) return;
         [gMainWindow orderOut:nil];
     });
 }
 
-int pintodo_win_is_system_dark(void) {
+int oopsdo_win_is_system_dark(void) {
     NSString *style = [[NSUserDefaults standardUserDefaults] stringForKey:@"AppleInterfaceStyle"];
     if (style && [style caseInsensitiveCompare:@"Dark"] == NSOrderedSame) {
         return 1;
@@ -277,7 +277,7 @@ int pintodo_win_is_system_dark(void) {
     return 0;
 }
 
-void pintodo_win_detach(void) {
+void oopsdo_win_detach(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (gWinObserver) {
             [[NSNotificationCenter defaultCenter] removeObserver:gWinObserver];
@@ -293,7 +293,7 @@ void pintodo_win_detach(void) {
 // Menu Bar Status Item (Tray)
 // ============================================================================
 
-@interface PinTodoTrayHandler : NSObject
+@interface OopsDoTrayHandler : NSObject
 @property (nonatomic, strong) NSStatusItem *statusItem;
 @property (nonatomic, strong) NSMenuItem *itemShow;
 @property (nonatomic, strong) NSMenuItem *itemTopmost;
@@ -302,17 +302,17 @@ void pintodo_win_detach(void) {
 @property (nonatomic, strong) NSMenuItem *itemQuit;
 @end
 
-@implementation PinTodoTrayHandler
-- (void)actShow:(id)sender     { pintodoDarwinOnTrayAction(1); }
-- (void)actPin:(id)sender      { pintodoDarwinOnTrayAction(2); }
-- (void)actLock:(id)sender     { pintodoDarwinOnTrayAction(3); }
-- (void)actSettings:(id)sender { pintodoDarwinOnTrayAction(4); }
-- (void)actQuit:(id)sender     { pintodoDarwinOnTrayAction(5); }
+@implementation OopsDoTrayHandler
+- (void)actShow:(id)sender     { oopsdoDarwinOnTrayAction(1); }
+- (void)actPin:(id)sender      { oopsdoDarwinOnTrayAction(2); }
+- (void)actLock:(id)sender     { oopsdoDarwinOnTrayAction(3); }
+- (void)actSettings:(id)sender { oopsdoDarwinOnTrayAction(4); }
+- (void)actQuit:(id)sender     { oopsdoDarwinOnTrayAction(5); }
 @end
 
-static PinTodoTrayHandler *gTrayHandler = nil;
+static OopsDoTrayHandler *gTrayHandler = nil;
 
-int pintodo_tray_start(const unsigned char* pngBytes, int pngLen) {
+int oopsdo_tray_start(const unsigned char* pngBytes, int pngLen) {
     NSData *imgData = (pngBytes && pngLen > 0) ? [NSData dataWithBytes:pngBytes length:(NSUInteger)pngLen] : nil;
     __block int ok = 0;
     runOnMainSync(^{
@@ -320,7 +320,7 @@ int pintodo_tray_start(const unsigned char* pngBytes, int pngLen) {
             ok = 1;
             return;
         }
-        PinTodoTrayHandler *h = [[PinTodoTrayHandler alloc] init];
+        OopsDoTrayHandler *h = [[OopsDoTrayHandler alloc] init];
         NSStatusItem *item = [[NSStatusBar systemStatusBar] statusItemWithLength:NSSquareStatusItemLength];
         if (!item) {
             ok = 0;
@@ -334,12 +334,12 @@ int pintodo_tray_start(const unsigned char* pngBytes, int pngLen) {
             }
         }
         if (!item.button.image) {
-            item.button.title = @"PT";
+            item.button.title = @"OD";
         }
-        item.button.toolTip = @"PinTodo";
+        item.button.toolTip = @"OopsDo";
 
         NSMenu *menu = [[NSMenu alloc] init];
-        h.itemShow = [[NSMenuItem alloc] initWithTitle:@"显示 / 聚焦 PinTodo" action:@selector(actShow:) keyEquivalent:@""];
+        h.itemShow = [[NSMenuItem alloc] initWithTitle:@"显示 / 聚焦 OopsDo" action:@selector(actShow:) keyEquivalent:@""];
         h.itemShow.target = h;
         [menu addItem:h.itemShow];
         [menu addItem:[NSMenuItem separatorItem]];
@@ -358,7 +358,7 @@ int pintodo_tray_start(const unsigned char* pngBytes, int pngLen) {
         h.itemSettings.target = h;
         [menu addItem:h.itemSettings];
 
-        h.itemQuit = [[NSMenuItem alloc] initWithTitle:@"退出 PinTodo" action:@selector(actQuit:) keyEquivalent:@""];
+        h.itemQuit = [[NSMenuItem alloc] initWithTitle:@"退出 OopsDo" action:@selector(actQuit:) keyEquivalent:@""];
         h.itemQuit.target = h;
         [menu addItem:h.itemQuit];
 
@@ -370,30 +370,30 @@ int pintodo_tray_start(const unsigned char* pngBytes, int pngLen) {
     return ok;
 }
 
-void pintodo_tray_update(int isTopmost, int locked, int isEn) {
+void oopsdo_tray_update(int isTopmost, int locked, int isEn) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!gTrayHandler) return;
         gTrayHandler.itemTopmost.state = isTopmost ? NSControlStateValueOn : NSControlStateValueOff;
         gTrayHandler.itemLock.state = locked ? NSControlStateValueOn : NSControlStateValueOff;
         if (isEn) {
-            gTrayHandler.statusItem.button.toolTip = @"PinTodo — Desktop Todo";
-            gTrayHandler.itemShow.title = @"Show / Focus PinTodo";
+            gTrayHandler.statusItem.button.toolTip = @"OopsDo — Desktop Todo";
+            gTrayHandler.itemShow.title = @"Show / Focus OopsDo";
             gTrayHandler.itemTopmost.title = @"Always on Top";
             gTrayHandler.itemLock.title = @"Lock Position";
             gTrayHandler.itemSettings.title = @"Settings...";
-            gTrayHandler.itemQuit.title = @"Quit PinTodo";
+            gTrayHandler.itemQuit.title = @"Quit OopsDo";
         } else {
-            gTrayHandler.statusItem.button.toolTip = @"PinTodo — 桌面待办";
-            gTrayHandler.itemShow.title = @"显示 / 聚焦 PinTodo";
+            gTrayHandler.statusItem.button.toolTip = @"OopsDo — 桌面待办";
+            gTrayHandler.itemShow.title = @"显示 / 聚焦 OopsDo";
             gTrayHandler.itemTopmost.title = @"始终置顶";
             gTrayHandler.itemLock.title = @"锁定位置";
             gTrayHandler.itemSettings.title = @"设置...";
-            gTrayHandler.itemQuit.title = @"退出 PinTodo";
+            gTrayHandler.itemQuit.title = @"退出 OopsDo";
         }
     });
 }
 
-void pintodo_tray_stop(void) {
+void oopsdo_tray_stop(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!gTrayHandler) return;
         if (gTrayHandler.statusItem) {
@@ -410,16 +410,16 @@ void pintodo_tray_stop(void) {
 static EventHandlerRef gHotKeyHandler = NULL;
 static EventHotKeyRef gHotKeyRefs[4] = { NULL, NULL, NULL, NULL };
 
-static OSStatus pinTodoCarbonHotKeyCallback(EventHandlerCallRef nextHandler, EventRef theEvent, void *userData) {
+static OSStatus oopsDoCarbonHotKeyCallback(EventHandlerCallRef nextHandler, EventRef theEvent, void *userData) {
     EventHotKeyID hkID;
     OSStatus status = GetEventParameter(theEvent, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(hkID), NULL, &hkID);
     if (status == noErr) {
-        pintodoDarwinOnHotkey((int)hkID.id);
+        oopsdoDarwinOnHotkey((int)hkID.id);
     }
     return noErr;
 }
 
-int pintodo_hotkey_install_handler(void) {
+int oopsdo_hotkey_install_handler(void) {
     __block int ok = 0;
     runOnMainSync(^{
         if (gHotKeyHandler != NULL) {
@@ -430,7 +430,7 @@ int pintodo_hotkey_install_handler(void) {
         eventType.eventClass = kEventClassKeyboard;
         eventType.eventKind = kEventHotKeyPressed;
         OSStatus status = InstallApplicationEventHandler(
-            NewEventHandlerUPP(pinTodoCarbonHotKeyCallback),
+            NewEventHandlerUPP(oopsDoCarbonHotKeyCallback),
             1,
             &eventType,
             NULL,
@@ -441,7 +441,7 @@ int pintodo_hotkey_install_handler(void) {
     return ok;
 }
 
-int pintodo_hotkey_register(int id, unsigned int carbonMods, unsigned int carbonKeyCode) {
+int oopsdo_hotkey_register(int id, unsigned int carbonMods, unsigned int carbonKeyCode) {
     if (id < 1 || id > 2) return 0;
     __block int ok = 0;
     runOnMainSync(^{
@@ -450,7 +450,7 @@ int pintodo_hotkey_register(int id, unsigned int carbonMods, unsigned int carbon
             gHotKeyRefs[id] = NULL;
         }
         EventHotKeyID hkID;
-        hkID.signature = 'PINT';
+        hkID.signature = 'OOPS';
         hkID.id = (UInt32)id;
         EventHotKeyRef ref = NULL;
         OSStatus status = RegisterEventHotKey(
@@ -471,7 +471,7 @@ int pintodo_hotkey_register(int id, unsigned int carbonMods, unsigned int carbon
     return ok;
 }
 
-void pintodo_hotkey_unregister(int id) {
+void oopsdo_hotkey_unregister(int id) {
     if (id < 1 || id > 2) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (gHotKeyRefs[id] != NULL) {
@@ -481,7 +481,7 @@ void pintodo_hotkey_unregister(int id) {
     });
 }
 
-void pintodo_hotkey_cleanup(void) {
+void oopsdo_hotkey_cleanup(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         for (int i = 1; i <= 2; i++) {
             if (gHotKeyRefs[i] != NULL) {

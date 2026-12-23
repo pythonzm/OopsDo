@@ -15,11 +15,11 @@ import (
 
 	"golang.org/x/sys/windows/registry"
 
-	"pintodo/internal/domain"
-	"pintodo/internal/platform"
+	"oopsdo/internal/domain"
+	"oopsdo/internal/platform"
 )
 
-const subclassID = uintptr(0x50494E54) // "PINT"
+const subclassID = uintptr(0x4F4F5053) // "OOPS"
 
 // Window implements platform.WindowController on Windows 11 (24H2/25H2 build 26200+).
 type Window struct {
@@ -91,7 +91,7 @@ func (w *Window) setWindowPosManaged(hwnd, insertAfter uintptr, b domain.WindowB
 func (w *Window) Attach(windowTitle string, initial domain.Settings, cb platform.WindowCallbacks) error {
 	hwnd := findAppHWND(windowTitle)
 	if hwnd == 0 {
-		return errors.New("could not locate PinTodo top-level HWND")
+		return errors.New("could not locate OopsDo top-level HWND")
 	}
 
 	w.mu.Lock()

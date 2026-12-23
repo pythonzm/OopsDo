@@ -9,12 +9,12 @@ import (
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"pintodo/internal/domain"
-	"pintodo/internal/mcp"
-	"pintodo/internal/platform"
-	"pintodo/internal/storage"
-	"pintodo/internal/syncer"
-	"pintodo/internal/updater"
+	"oopsdo/internal/domain"
+	"oopsdo/internal/mcp"
+	"oopsdo/internal/platform"
+	"oopsdo/internal/storage"
+	"oopsdo/internal/syncer"
+	"oopsdo/internal/updater"
 )
 
 type BootstrapState struct {
@@ -669,8 +669,8 @@ func (a *App) HideToTray() {
 
 func (a *App) ExportData() (string, error) {
 	dest, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
-		Title:           "导出 PinTodo 待办数据",
-		DefaultFilename: fmt.Sprintf("pintodo-backup-%s.json", time.Now().Format("20060102")),
+		Title:           "导出 OopsDo 待办数据",
+		DefaultFilename: fmt.Sprintf("oopsdo-backup-%s.json", time.Now().Format("20060102")),
 		Filters: []wailsRuntime.FileFilter{
 			{DisplayName: "JSON 文件 (*.json)", Pattern: "*.json"},
 		},
@@ -686,7 +686,7 @@ func (a *App) ExportData() (string, error) {
 
 func (a *App) ImportData() (domain.WorkspaceData, error) {
 	src, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
-		Title: "导入 PinTodo 待办数据",
+		Title: "导入 OopsDo 待办数据",
 		Filters: []wailsRuntime.FileFilter{
 			{DisplayName: "JSON 文件 (*.json)", Pattern: "*.json"},
 		},
@@ -771,9 +771,9 @@ func (a *App) SendTestToast() error {
 		}
 	}
 	if !found {
-		sampleTitle := "PinTodo 通知测试（点击可打开或稍后提醒）"
+		sampleTitle := "OopsDo 通知测试（点击可打开或稍后提醒）"
 		if a.resolveLocale(a.InitialSettings().Language) == "en" {
-			sampleTitle = "PinTodo test notification (click to open or snooze)"
+			sampleTitle = "OopsDo test notification (click to open or snooze)"
 		}
 		sample = domain.Task{
 			ID:     "test-preview",
