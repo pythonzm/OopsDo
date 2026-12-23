@@ -17,7 +17,7 @@ import (
 var CurrentVersion = "0.2.0"
 
 // ReleaseRepo is the GitHub "owner/repo" polled for latest releases.
-var ReleaseRepo = "pythonzm/todo"
+var ReleaseRepo = "pythonzm/OopsDo"
 
 type UpdateInfo struct {
 	CurrentVersion string `json:"currentVersion"`

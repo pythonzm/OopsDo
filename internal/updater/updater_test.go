@@ -31,7 +31,7 @@ func TestCheckerDetectsNewerReleaseAndPrefersMSIX(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{
   "tag_name": "v0.4.0",
-  "html_url": "https://github.com/pythonzm/todo/releases/tag/v0.4.0",
+  "html_url": "https://github.com/pythonzm/OopsDo/releases/tag/v0.4.0",
   "body": "Added WebDAV sync and Pro license.",
   "published_at": "2026-12-21T08:00:00Z",
   "draft": false,

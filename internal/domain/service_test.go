@@ -250,7 +250,7 @@ func TestUndoAndBatchCreateAndLinksAndRescheduleOverdue(t *testing.T) {
 	}
 
 	// Task Links
-	withLink, err := svc.AddTaskLink(overdue.ID, "", "https://github.com/pythonzm/todo")
+	withLink, err := svc.AddTaskLink(overdue.ID, "", "https://github.com/pythonzm/OopsDo")
 	if err != nil || len(withLink.Links) != 1 || withLink.Links[0].Label == "" {
 		t.Fatalf("AddTaskLink failed: %+v err=%v", withLink.Links, err)
 	}

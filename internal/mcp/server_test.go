@@ -23,7 +23,7 @@ func TestMCPStdioCreateListCompleteAndNotify(t *testing.T) {
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
 		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
-		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"通过 MCP 添加的待办","priority":"high","linkTarget":"https://github.com/pythonzm/todo"}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"通过 MCP 添加的待办","priority":"high","linkTarget":"https://github.com/pythonzm/OopsDo"}}}`,
 		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_tasks","arguments":{"query":"MCP"}}}`,
 	}, "\n") + "\n"
 
@@ -106,7 +106,7 @@ func TestMCPRecurrenceAgentStateAndNotifyCallback(t *testing.T) {
 
 	// Test add_task_link and list_tasks agentState filter
 	extraReqs := strings.Join([]string{
-		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"add_task_link","arguments":{"taskId":"` + task.ID + `","target":"https://github.com/pythonzm/todo/pull/42","label":"PR #42"}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"add_task_link","arguments":{"taskId":"` + task.ID + `","target":"https://github.com/pythonzm/OopsDo/pull/42","label":"PR #42"}}}`,
 		`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"list_tasks","arguments":{"agentState":"needs_input"}}}`,
 		`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_tasks","arguments":{"agentState":"working"}}}`,
 	}, "\n") + "\n"

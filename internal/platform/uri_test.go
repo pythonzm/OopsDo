@@ -36,7 +36,7 @@ func TestParseToastURI(t *testing.T) {
 
 func TestValidateLinkTargetWhitelist(t *testing.T) {
 	allowedURIs := []string{
-		"https://github.com/pythonzm/todo",
+		"https://github.com/pythonzm/OopsDo",
 		"http://localhost:3000/docs",
 		"vscode://file/C:/repo/main.go:10",
 		"cursor://file/C:/repo/app.tsx",
