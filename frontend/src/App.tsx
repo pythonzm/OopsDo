@@ -299,6 +299,7 @@ export function App() {
       <HeaderBar
         activeListName={activeList?.name ?? t("common.defaultList")}
         activeCount={activeTasks.length}
+        nowMs={focusNowMs}
       />
 
       {showBody && (

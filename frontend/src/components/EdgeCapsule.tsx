@@ -30,9 +30,11 @@ export function EdgeCapsule({
   const dragClass = settings.positionLocked ? "" : "wails-drag";
 
   const focusActive = focus.active && !focus.finished;
+  const isBreak = focus.mode === "break";
   const focusRemainingSec = focusActive ? getFocusRemainingSec(focus, nowMs) : 0;
-  const focusMinsLabel =
-    focusRemainingSec >= 60 ? `${Math.ceil(focusRemainingSec / 60)}m` : `${focusRemainingSec}s`;
+  const focusClock = formatClock(focusRemainingSec);
+  const [focusMins, focusSecs] = focusClock.split(":");
+  const focusTextClass = isBreak ? "text-emerald-400" : "text-sky-400";
 
   const handleClick = () => {
     if (settings.collapsed) {
@@ -43,7 +45,9 @@ export function EdgeCapsule({
   };
 
   const dotClass = focusActive
-    ? "bg-sky-400 animate-pulse shadow-[0_0_8px_rgba(56,189,248,0.95)]"
+    ? isBreak
+      ? `bg-emerald-400 ${focus.running ? "animate-pulse" : ""} shadow-[0_0_8px_rgba(52,211,153,0.95)]`
+      : `bg-sky-400 ${focus.running ? "animate-pulse" : ""} shadow-[0_0_8px_rgba(56,189,248,0.95)]`
     : needsInputCount > 0
       ? "bg-amber-400 animate-pulse shadow-[0_0_8px_rgba(251,191,36,0.95)]"
       : overdueCount > 0
@@ -65,9 +69,9 @@ export function EdgeCapsule({
         className={`widget-shell ${dragClass} flex h-screen w-screen cursor-pointer items-center justify-between gap-1.5 rounded-b-xl border-t-0 px-3`}
       >
         <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
-        <span className="truncate font-mono text-[11px] font-medium text-[var(--text-primary)]">
+        <span className="truncate font-mono text-[11px] font-medium tabular-nums text-[var(--text-primary)]">
           {focusActive
-            ? `${formatClock(focusRemainingSec)}${focus.taskTitle ? ` · ${focus.taskTitle}` : ""}`
+            ? `${focusClock}${focus.taskTitle ? ` · ${focus.taskTitle}` : ""}`
             : `OopsDo · ${activeCount}`}
         </span>
         <ChevronDown className="h-3 w-3 shrink-0 text-[var(--text-secondary)]" />
@@ -87,15 +91,22 @@ export function EdgeCapsule({
     >
       <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
 
-      <span
-        className={`font-bold leading-none ${
-          focusActive
-            ? "font-mono text-[10px] text-sky-400"
-            : "text-[11px] text-[var(--text-primary)]"
-        }`}
-      >
-        {focusActive ? focusMinsLabel : activeCount}
-      </span>
+      {focusActive ? (
+        <div
+          className={`flex flex-col items-center font-mono leading-none tabular-nums ${focusTextClass}`}
+        >
+          <span
+            className={`${focusMins.length >= 3 ? "text-[9px]" : "text-[11px]"} font-bold tracking-tight`}
+          >
+            {focusMins}
+          </span>
+          <span className="mt-0.5 text-[10px] font-medium opacity-75">{focusSecs}</span>
+        </div>
+      ) : (
+        <span className="text-[11px] font-bold leading-none text-[var(--text-primary)]">
+          {activeCount}
+        </span>
+      )}
 
       <div className="text-[var(--text-secondary)]">
         {isLeft ? <ChevronRight className="h-3 w-3" /> : <ChevronLeft className="h-3 w-3" />}

@@ -11,14 +11,16 @@ import {
   Unlock,
 } from "lucide-react";
 import { useT } from "../lib/i18n";
-import { useAppStore } from "../store/useAppStore";
+import { getFocusRemainingSec, useAppStore } from "../store/useAppStore";
+import { formatClock } from "./FocusBar";
 
 interface HeaderBarProps {
   activeListName: string;
   activeCount: number;
+  nowMs: number;
 }
 
-export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
+export function HeaderBar({ activeListName, activeCount, nowMs }: HeaderBarProps) {
   const { t } = useT();
   const settings = useAppStore((s) => s.settings);
   const edgeHidden = useAppStore((s) => s.edgeHidden);
@@ -58,6 +60,20 @@ export function HeaderBar({ activeListName, activeCount }: HeaderBarProps) {
         <span className="rounded-full bg-[var(--panel-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
           {activeCount}
         </span>
+        {settings.collapsed && settings.collapseStyle === "bar" && focus.active && (
+          <span
+            className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+              focus.finished || focus.mode === "break"
+                ? "bg-emerald-500/20 text-emerald-400"
+                : "bg-sky-500/20 text-sky-400"
+            }`}
+            title={
+              focus.taskTitle || (focus.mode === "break" ? t("focus.break") : t("focus.work"))
+            }
+          >
+            {formatClock(getFocusRemainingSec(focus, nowMs))}
+          </span>
+        )}
         {settings.edgeDocked && (
           <button
             type="button"
