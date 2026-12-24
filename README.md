@@ -9,9 +9,7 @@ Go + Wails v2 原生轻量构建（无 Electron 内存开销），支持 **Windo
 
 ## 演示视频 / Promo Video
 
-[![OopsDo 宣传视频 — 点击播放](./assets/oopsdo-promo-cover.jpg)](./assets/oopsdo-promo.mp4)
-
-> 点击上方封面图观看完整 1080p 有声宣传视频（[`assets/oopsdo-promo.mp4`](./assets/oopsdo-promo.mp4)）。
+https://github.com/user-attachments/assets/28378d1a-41ab-4cd0-b92c-68cdfe612f99
 
 ---
 
