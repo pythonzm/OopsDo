@@ -3,7 +3,15 @@
 **Windows 11 & macOS 原生质感桌面待办 + 专注胶囊 + AI 编程 Agent 桌面 HUD**  
 *A lightweight, native-feeling Windows 11 & macOS desktop todo widget, edge focus capsule, and AI coding agent HUD (MCP).*
 
-Go + Wails v2 原生轻量构建（无 Electron 内存开销），支持 **Windows 11（x64 / ARM64）** 与 **macOS（Apple Silicon + Intel 通用包）**，提供**中英双语**、**桌面贴合**与**始终置顶**一键切换、**贴边胶囊自动隐藏**、**重复任务**、**胶囊专注番茄钟**、**WebDAV 多端云同步**、**一键接入 Claude Code / Cursor / Windsurf / Claude Desktop MCP** 以及 **IDE 协议直达**。
+Go + Wails v2 原生轻量构建（无 Electron 内存开销），支持 **Windows 11（x64 / ARM64）** 与 **macOS（Apple Silicon + Intel 通用包）**，提供**中英双语**、**桌面贴合**与**始终置顶**一键切换、**贴边胶囊自动隐藏**、**重复任务与持续/间隔提醒**、**胶囊专注番茄钟**、**WebDAV 多端云同步**、**一键接入 Claude Code / Cursor / Windsurf / Claude Desktop MCP** 以及 **IDE 协议直达**。
+
+---
+
+## 演示视频 / Promo Video
+
+[![OopsDo 宣传视频 — 点击播放](./assets/oopsdo-promo-cover.jpg)](./assets/oopsdo-promo.mp4)
+
+> 点击上方封面图观看完整 1080p 有声宣传视频（[`assets/oopsdo-promo.mp4`](./assets/oopsdo-promo.mp4)）。
 
 ---
 
@@ -18,7 +26,8 @@ Go + Wails v2 原生轻量构建（无 Electron 内存开销），支持 **Windo
   - 窗口自动贴边隐藏后，边缘胶囊实时脉动展示剩余专注倒计时
 - **完整待办与重复任务（Recurrence）**：
   - 支持每天、工作日（跳周末）、每周、每月（自动处理月末）、自定义每 N 天重复；勾选完成自动生成下一期并支持 `Ctrl+Z` 一次完整回滚
-  - 自然语言时间识别（如 `30分钟后 开会`、`明天 9:30 提交周报`、`下周一 10点 评审`、`tomorrow 5pm`、`in 45m`）
+  - 自然语言时间识别（如 `每5分钟 喝水`、`30分钟后 开会`、`明天 9:30 提交周报`、`下周一 10点 评审`、`every 5m drink water`、`tomorrow 5pm`、`in 45m`）
+  - 支持**未完成持续提醒（Nagging）**与**独立间隔提醒任务**（自定义每 1–1440 分钟循环提醒，休眠唤醒防刷屏）
   - 多行粘贴智能拆分、`Ctrl+F` 跨列表搜索、过期任务一键顺延到今天/明天
   - 交互式 Windows 通知（支持「稍后 10 分钟」「标为完成」、休眠/启动聚合补提醒）
 - **AI / MCP 开发者桌面 HUD**：
@@ -81,14 +90,6 @@ bash scripts/build-macos.sh 0.2.5
 ```
 
 ---
-
-## 领域模型与架构文档
-
-- 领域术语表：[`CONTEXT.md`](./CONTEXT.md)
-- 架构决策记录：
-  - [`docs/adr/0001-go-wails-v2-desktop-stack.md`](./docs/adr/0001-go-wails-v2-desktop-stack.md)
-  - [`docs/adr/0002-top-level-owned-desktop-pinning.md`](./docs/adr/0002-top-level-owned-desktop-pinning.md)
-  - [`docs/adr/0003-protocol-ipc-toast-actions.md`](./docs/adr/0003-protocol-ipc-toast-actions.md)
 
 ## 快捷键与数据位置
 
