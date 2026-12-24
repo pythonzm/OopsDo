@@ -161,6 +161,10 @@ const zh = {
   "focus.completeTask": "完成任务",
   "focus.stop": "结束专注",
   "focus.startBreak": "休息 5 分",
+  "focus.resumeWork": "返回专注",
+  "focus.nextWork": "开始下一轮",
+  "focus.savedWork": "已暂存 {time}",
+  "focus.nextWorkHint": "结束后自动专注 {minutes}m",
   "focus.soundOn": "到点提示音：开（点击静音）",
   "focus.soundOff": "到点提示音：静音（点击开启）",
 
@@ -295,7 +299,7 @@ const zh = {
   "banner.mcpCopied": "已复制 MCP 配置 JSON",
   "banner.focusStarted": "已开始专注：{title}",
   "banner.focusFinished": "专注完成！可以休息 5 分钟",
-  "banner.breakFinished": "休息结束，准备下一轮专注",
+  "banner.breakFinished": "休息结束，已自动回到专注",
   "banner.dismissWarning": "关闭提示",
 } as const;
 
@@ -459,6 +463,10 @@ const en: Record<MessageKey, string> = {
   "focus.completeTask": "Complete",
   "focus.stop": "Stop focus",
   "focus.startBreak": "5m Break",
+  "focus.resumeWork": "Back to Focus",
+  "focus.nextWork": "Start Next Focus",
+  "focus.savedWork": "Saved {time}",
+  "focus.nextWorkHint": "Auto-focus {minutes}m next",
   "focus.soundOn": "Completion chime: On (click to mute)",
   "focus.soundOff": "Completion chime: Muted (click to unmute)",
 
@@ -593,7 +601,7 @@ const en: Record<MessageKey, string> = {
   "banner.mcpCopied": "Copied MCP JSON config",
   "banner.focusStarted": "Focus started: {title}",
   "banner.focusFinished": "Focus block complete! Take a 5m break",
-  "banner.breakFinished": "Break finished — ready for next session",
+  "banner.breakFinished": "Break finished — back to focus",
   "banner.dismissWarning": "Dismiss",
 };
 

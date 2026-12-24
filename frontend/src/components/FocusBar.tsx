@@ -25,7 +25,8 @@ export function FocusBar({ nowMs }: FocusBarProps) {
   const setFocusDuration = useAppStore((s) => s.setFocusDuration);
   const toggleFocusSound = useAppStore((s) => s.toggleFocusSound);
   const stopFocus = useAppStore((s) => s.stopFocus);
-  const startFocus = useAppStore((s) => s.startFocus);
+  const startBreak = useAppStore((s) => s.startBreak);
+  const returnToFocus = useAppStore((s) => s.returnToFocus);
   const setTaskCompleted = useAppStore((s) => s.setTaskCompleted);
 
   if (!focus.active) return null;
@@ -37,6 +38,14 @@ export function FocusBar({ nowMs }: FocusBarProps) {
       : 100;
 
   const isBreak = focus.mode === "break";
+  const hasSavedWork =
+    focus.savedWorkRemainingSec !== null && focus.savedWorkRemainingSec > 0;
+  const nextWorkMins = Math.max(1, Math.round((focus.workDurationSec || 25 * 60) / 60));
+  const titleLabel = isBreak
+    ? focus.taskTitle
+      ? `${t("focus.break")} · ${focus.taskTitle}`
+      : t("focus.break")
+    : focus.taskTitle || t("focus.work");
   const accentText = isBreak ? "text-emerald-400" : "text-sky-400";
   const accentBar = isBreak ? "bg-emerald-400" : "bg-sky-400";
   const shellBorder = focus.finished
@@ -61,18 +70,26 @@ export function FocusBar({ nowMs }: FocusBarProps) {
 
         <span
           className="min-w-0 flex-1 truncate text-[11px] font-medium text-[var(--text-primary)]"
-          title={focus.taskTitle}
+          title={titleLabel}
         >
-          {focus.taskTitle || (isBreak ? t("focus.break") : t("focus.work"))}
+          {titleLabel}
         </span>
 
         <div className="flex shrink-0 items-center gap-1">
           {focus.finished ? (
             <>
-              {!isBreak && (
+              {isBreak ? (
                 <button
                   type="button"
-                  onClick={() => startFocus(null, "", 5, "break")}
+                  onClick={returnToFocus}
+                  className="rounded bg-sky-500/25 px-1.5 py-0.5 text-[10px] font-medium text-sky-200 hover:bg-sky-500/40"
+                >
+                  {hasSavedWork ? t("focus.resumeWork") : t("focus.nextWork")}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => startBreak(5)}
                   className="rounded bg-emerald-500/25 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300 hover:bg-emerald-500/40"
                 >
                   {t("focus.startBreak")}
@@ -152,34 +169,53 @@ export function FocusBar({ nowMs }: FocusBarProps) {
         </div>
       </div>
 
-      {!focus.finished && !isBreak && (
+      {!focus.finished && (
         <div className="flex items-center justify-between border-t border-white/5 px-2.5 py-1 text-[10px]">
-          <div className="flex items-center gap-1">
-            {FOCUS_PRESETS.map((mins) => {
-              const isCurrent = focus.durationSec === mins * 60;
-              return (
-                <button
-                  key={mins}
-                  type="button"
-                  onClick={() => setFocusDuration(mins)}
-                  className={`rounded px-1.5 py-0.5 font-mono transition-colors ${
-                    isCurrent
-                      ? "bg-sky-500/30 font-medium text-sky-200"
-                      : "text-[var(--text-muted)] hover:bg-white/10 hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {mins}m
-                </button>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            onClick={() => startFocus(focus.taskId, focus.taskTitle, 5, "break")}
-            className="rounded px-1.5 py-0.5 text-[var(--text-muted)] hover:bg-emerald-500/20 hover:text-emerald-300"
-          >
-            {t("focus.startBreak")}
-          </button>
+          {isBreak ? (
+            <>
+              <span className="font-mono text-[var(--text-muted)] tabular-nums">
+                {hasSavedWork
+                  ? t("focus.savedWork", { time: formatClock(focus.savedWorkRemainingSec!) })
+                  : t("focus.nextWorkHint", { minutes: nextWorkMins })}
+              </span>
+              <button
+                type="button"
+                onClick={returnToFocus}
+                className="rounded bg-sky-500/20 px-1.5 py-0.5 font-medium text-sky-400 hover:bg-sky-500/35"
+              >
+                {hasSavedWork ? t("focus.resumeWork") : t("focus.nextWork")}
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-1">
+                {FOCUS_PRESETS.map((mins) => {
+                  const isCurrent = focus.durationSec === mins * 60;
+                  return (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => setFocusDuration(mins)}
+                      className={`rounded px-1.5 py-0.5 font-mono transition-colors ${
+                        isCurrent
+                          ? "bg-sky-500/30 font-medium text-sky-200"
+                          : "text-[var(--text-muted)] hover:bg-white/10 hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {mins}m
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => startBreak(5)}
+                className="rounded px-1.5 py-0.5 text-[var(--text-muted)] hover:bg-emerald-500/20 hover:text-emerald-300"
+              >
+                {t("focus.startBreak")}
+              </button>
+            </>
+          )}
         </div>
       )}
 

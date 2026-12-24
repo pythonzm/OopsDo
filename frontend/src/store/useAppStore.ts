@@ -31,6 +31,8 @@ export interface FocusState {
   durationSec: number;
   endAtMs: number | null;
   pausedRemainingSec: number;
+  workDurationSec: number;
+  savedWorkRemainingSec: number | null;
 }
 
 const INITIAL_FOCUS: FocusState = {
@@ -43,6 +45,8 @@ const INITIAL_FOCUS: FocusState = {
   durationSec: 25 * 60,
   endAtMs: null,
   pausedRemainingSec: 25 * 60,
+  workDurationSec: 25 * 60,
+  savedWorkRemainingSec: null,
 };
 
 const FOCUS_STORAGE_KEY = "oopsdo:focus:v1";
@@ -214,6 +218,8 @@ interface AppStore {
 
   // Focus timer
   startFocus(taskId: string | null, taskTitle: string, minutes?: number, mode?: "work" | "break"): void;
+  startBreak(minutes?: number): void;
+  returnToFocus(): void;
   pauseFocus(): void;
   resumeFocus(): void;
   extendFocus(minutes: number): void;
@@ -296,6 +302,27 @@ export function getFocusRemainingSec(focus: FocusState, nowMs = Date.now()): num
     return Math.max(0, Math.ceil(focus.pausedRemainingSec));
   }
   return Math.max(0, Math.ceil((focus.endAtMs - nowMs) / 1000));
+}
+
+function buildResumedWorkFocus(f: FocusState): FocusState {
+  const workDurationSec = Math.max(60, f.workDurationSec || 25 * 60);
+  const resumeSec =
+    f.savedWorkRemainingSec !== null && f.savedWorkRemainingSec > 0
+      ? f.savedWorkRemainingSec
+      : workDurationSec;
+  return {
+    active: true,
+    running: true,
+    finished: false,
+    mode: "work",
+    taskId: f.taskId,
+    taskTitle: f.taskTitle,
+    durationSec: Math.max(workDurationSec, resumeSec),
+    endAtMs: Date.now() + resumeSec * 1000,
+    pausedRemainingSec: resumeSec,
+    workDurationSec,
+    savedWorkRemainingSec: null,
+  };
 }
 
 function applyBootstrap(set: (partial: Partial<AppStore>) => void, b: BootstrapState) {
@@ -429,24 +456,67 @@ export const useAppStore = create<AppStore>((set, get) => ({
   // --- Focus Timer ---
 
   startFocus(taskId, taskTitle, minutes = 25, mode = "work") {
+    if (mode === "break") {
+      get().startBreak(minutes);
+      return;
+    }
     const durationSec = Math.max(60, Math.round(minutes * 60));
     const endAtMs = Date.now() + durationSec * 1000;
     const next: FocusState = {
       active: true,
       running: true,
       finished: false,
-      mode,
+      mode: "work",
       taskId,
       taskTitle,
       durationSec,
       endAtMs,
       pausedRemainingSec: durationSec,
+      workDurationSec: durationSec,
+      savedWorkRemainingSec: null,
     };
     savePersistedFocus(next);
     set({ focus: next });
-    if (mode === "work" && taskTitle) {
+    if (taskTitle) {
       get().showBanner(tr(get, "banner.focusStarted", { title: taskTitle }));
     }
+  },
+
+  startBreak(minutes = 5) {
+    const f = get().focus;
+    const breakSec = Math.max(60, Math.round(minutes * 60));
+    const workDurationSec =
+      f.active && f.mode === "work" ? Math.max(60, f.durationSec) : Math.max(60, f.workDurationSec || 25 * 60);
+    let savedWorkRemainingSec: number | null = null;
+    if (f.active && f.mode === "work" && !f.finished) {
+      const rem = getFocusRemainingSec(f);
+      savedWorkRemainingSec = rem > 0 ? rem : null;
+    } else if (f.active && f.mode === "break") {
+      savedWorkRemainingSec = f.savedWorkRemainingSec;
+    }
+    const next: FocusState = {
+      active: true,
+      running: true,
+      finished: false,
+      mode: "break",
+      taskId: f.active ? f.taskId : null,
+      taskTitle: f.active ? f.taskTitle : "",
+      durationSec: breakSec,
+      endAtMs: Date.now() + breakSec * 1000,
+      pausedRemainingSec: breakSec,
+      workDurationSec,
+      savedWorkRemainingSec,
+    };
+    savePersistedFocus(next);
+    set({ focus: next });
+  },
+
+  returnToFocus() {
+    const f = get().focus;
+    if (!f.active || f.mode !== "break") return;
+    const next = buildResumedWorkFocus(f);
+    savePersistedFocus(next);
+    set({ focus: next });
   },
 
   pauseFocus() {
@@ -489,18 +559,23 @@ export const useAppStore = create<AppStore>((set, get) => ({
         durationSec: addSec,
         endAtMs: Date.now() + addSec * 1000,
         pausedRemainingSec: addSec,
+        workDurationSec: f.mode === "work" ? addSec : f.workDurationSec,
       };
     } else if (f.running && f.endAtMs !== null) {
+      const nextDuration = f.durationSec + addSec;
       next = {
         ...f,
-        durationSec: f.durationSec + addSec,
+        durationSec: nextDuration,
         endAtMs: f.endAtMs + addSec * 1000,
+        workDurationSec: f.mode === "work" ? nextDuration : f.workDurationSec,
       };
     } else {
+      const nextDuration = f.durationSec + addSec;
       next = {
         ...f,
-        durationSec: f.durationSec + addSec,
+        durationSec: nextDuration,
         pausedRemainingSec: f.pausedRemainingSec + addSec,
+        workDurationSec: f.mode === "work" ? nextDuration : f.workDurationSec,
       };
     }
     savePersistedFocus(next);
@@ -519,6 +594,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
       durationSec,
       endAtMs: Date.now() + durationSec * 1000,
       pausedRemainingSec: durationSec,
+      workDurationSec: durationSec,
+      savedWorkRemainingSec: null,
     };
     savePersistedFocus(next);
     set({ focus: next });
@@ -544,26 +621,39 @@ export const useAppStore = create<AppStore>((set, get) => ({
     if (!f.active || !f.running || f.finished || f.endAtMs === null) return;
     if (Date.now() < f.endAtMs) return;
 
+    if (f.mode === "break") {
+      const next = buildResumedWorkFocus(f);
+      savePersistedFocus(next);
+      set({ focus: next });
+      if (get().focusSoundEnabled) {
+        playFocusChime();
+      }
+      get().showBanner(tr(get, "banner.breakFinished"));
+      const api = getBackend();
+      if (api) {
+        void api.NotifyFocusFinished(f.taskTitle, "break");
+      }
+      return;
+    }
+
     const next: FocusState = {
       ...f,
       running: false,
       finished: true,
       endAtMs: null,
       pausedRemainingSec: 0,
+      workDurationSec: Math.max(60, f.durationSec || f.workDurationSec || 25 * 60),
+      savedWorkRemainingSec: null,
     };
     savePersistedFocus(next);
     set({ focus: next });
     if (get().focusSoundEnabled) {
       playFocusChime();
     }
-    get().showBanner(
-      f.mode === "break"
-        ? tr(get, "banner.breakFinished")
-        : tr(get, "banner.focusFinished"),
-    );
+    get().showBanner(tr(get, "banner.focusFinished"));
     const api = getBackend();
     if (api) {
-      void api.NotifyFocusFinished(f.taskTitle, f.mode);
+      void api.NotifyFocusFinished(f.taskTitle, "work");
     }
   },
 

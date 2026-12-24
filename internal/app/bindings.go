@@ -792,17 +792,25 @@ func (a *App) NotifyFocusFinished(taskTitle, mode string) error {
 		return nil
 	}
 	isEn := a.resolveLocale(a.InitialSettings().Language) == "en"
+	trimmed := strings.TrimSpace(taskTitle)
 	var title, body string
 	if mode == "break" {
 		if isEn {
 			title = "Break complete"
-			body = "Ready for the next focus session."
+			if trimmed != "" {
+				body = fmt.Sprintf("Back to focus: %s", trimmed)
+			} else {
+				body = "Focus timer has resumed automatically."
+			}
 		} else {
 			title = "休息结束"
-			body = "准备好开启下一轮专注了吗？"
+			if trimmed != "" {
+				body = fmt.Sprintf("已自动回到专注：%s", trimmed)
+			} else {
+				body = "已自动回到专注计时"
+			}
 		}
 	} else {
-		trimmed := strings.TrimSpace(taskTitle)
 		if isEn {
 			title = "Focus session complete"
 			if trimmed != "" {
