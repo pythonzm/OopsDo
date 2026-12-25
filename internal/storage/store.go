@@ -174,17 +174,11 @@ func WriteJSONAtomic(targetPath string, v any, keepBackup bool) error {
 	return writeJSONAtomic(targetPath, v, keepBackup)
 }
 
-func writeJSONAtomic(targetPath string, v any, keepBackup bool) error {
+func WriteBytesAtomic(targetPath string, payload []byte, keepBackup bool) error {
 	dir := filepath.Dir(targetPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("mkdir %s: %w", dir, err)
 	}
-
-	payload, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal json: %w", err)
-	}
-	payload = append(payload, '\n')
 
 	tmpPath := fmt.Sprintf("%s.tmp.%d.%d", targetPath, os.Getpid(), time.Now().UnixNano())
 	f, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
@@ -215,6 +209,15 @@ func writeJSONAtomic(targetPath string, v any, keepBackup bool) error {
 		return err
 	}
 	return nil
+}
+
+func writeJSONAtomic(targetPath string, v any, keepBackup bool) error {
+	payload, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal json: %w", err)
+	}
+	payload = append(payload, '\n')
+	return WriteBytesAtomic(targetPath, payload, keepBackup)
 }
 
 func copyFile(src, dst string) error {

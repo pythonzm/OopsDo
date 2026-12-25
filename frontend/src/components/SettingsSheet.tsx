@@ -653,70 +653,76 @@ export function SettingsSheet() {
             {t("settings.mcpDesc")}
           </p>
 
-          <div className="space-y-1.5">
-            {mcpClients.map((client) => (
-              <div
-                key={client.id}
-                className="flex items-center justify-between gap-2 rounded-lg bg-[var(--panel-elevated)] px-2.5 py-2"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-[11px] font-medium text-[var(--text-primary)]">
-                      {client.name}
-                    </span>
-                    {client.installed ? (
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[9px] font-medium ${
-                          client.needsUpdate
-                            ? "bg-amber-500/20 text-amber-300"
-                            : "bg-emerald-500/20 text-emerald-400"
-                        }`}
-                      >
-                        {client.needsUpdate
-                          ? t("settings.mcpUpdatePath")
-                          : t("settings.mcpInstalled")}
-                      </span>
-                    ) : (
-                      !client.detected && (
-                        <span className="text-[9px] text-[var(--text-muted)]">
-                          {t("settings.mcpNotFound")}
-                        </span>
-                      )
-                    )}
-                  </div>
+          {(() => {
+            const visibleMCPClients = mcpClients.filter((c) => c.detected || c.installed);
+            if (visibleMCPClients.length === 0) {
+              return (
+                <div className="rounded-lg bg-[var(--panel-elevated)] px-2.5 py-2.5 text-[10px] leading-relaxed text-[var(--text-muted)]">
+                  {t("settings.mcpEmpty")}
+                </div>
+              );
+            }
+            return (
+              <div className="space-y-1.5">
+                {visibleMCPClients.map((client) => (
                   <div
-                    className="truncate font-mono text-[9px] text-[var(--text-muted)]"
-                    title={client.configPath}
+                    key={client.id}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-[var(--panel-elevated)] px-2.5 py-2"
                   >
-                    {client.configPath}
-                  </div>
-                </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-[11px] font-medium text-[var(--text-primary)]">
+                          {client.name}
+                        </span>
+                        {client.installed && (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[9px] font-medium ${
+                              client.needsUpdate
+                                ? "bg-amber-500/20 text-amber-300"
+                                : "bg-emerald-500/20 text-emerald-400"
+                            }`}
+                          >
+                            {client.needsUpdate
+                              ? t("settings.mcpUpdatePath")
+                              : t("settings.mcpInstalled")}
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className="truncate font-mono text-[9px] text-[var(--text-muted)]"
+                        title={client.configPath}
+                      >
+                        {client.configPath}
+                      </div>
+                    </div>
 
-                <div className="flex shrink-0 items-center gap-1">
-                  {(!client.installed || client.needsUpdate) && (
-                    <button
-                      type="button"
-                      onClick={() => void installMCPClient(client.id)}
-                      className="rounded-md bg-[var(--accent)] px-2 py-1 text-[10px] font-medium text-white hover:opacity-90"
-                    >
-                      {client.needsUpdate
-                        ? t("settings.mcpUpdatePath")
-                        : t("settings.mcpInstall")}
-                    </button>
-                  )}
-                  {client.installed && (
-                    <button
-                      type="button"
-                      onClick={() => void uninstallMCPClient(client.id)}
-                      className="rounded-md bg-[var(--panel-hover)] px-2 py-1 text-[10px] text-[var(--text-secondary)] hover:bg-rose-500/20 hover:text-rose-400"
-                    >
-                      {t("settings.mcpRemove")}
-                    </button>
-                  )}
-                </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {(!client.installed || client.needsUpdate) && (
+                        <button
+                          type="button"
+                          onClick={() => void installMCPClient(client.id)}
+                          className="rounded-md bg-[var(--accent)] px-2 py-1 text-[10px] font-medium text-white hover:opacity-90"
+                        >
+                          {client.needsUpdate
+                            ? t("settings.mcpUpdatePath")
+                            : t("settings.mcpInstall")}
+                        </button>
+                      )}
+                      {client.installed && (
+                        <button
+                          type="button"
+                          onClick={() => void uninstallMCPClient(client.id)}
+                          className="rounded-md bg-[var(--panel-hover)] px-2 py-1 text-[10px] text-[var(--text-secondary)] hover:bg-rose-500/20 hover:text-rose-400"
+                        >
+                          {t("settings.mcpRemove")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            );
+          })()}
 
           <button
             type="button"

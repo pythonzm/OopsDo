@@ -231,6 +231,7 @@ const zh = {
   "settings.mcpNotFound": "未检测到",
   "settings.mcpCopyJson": "复制 MCP JSON 配置片段",
   "settings.mcpRefresh": "重新检测",
+  "settings.mcpEmpty": "未检测到已安装的 AI 客户端（支持 Claude Code、Codex、Antigravity、Cursor、Windsurf、VS Code、Trae、Qoder、Qwen Code、CodeBuddy、Kimi Code 等）。请先启动对应工具后点右上角刷新，或复制下方配置手动接入。",
   "settings.quit": "彻底退出 OopsDo",
 
   // WebDAV Sync
@@ -536,6 +537,7 @@ const en: Record<MessageKey, string> = {
   "settings.mcpNotFound": "Not detected",
   "settings.mcpCopyJson": "Copy MCP JSON snippet",
   "settings.mcpRefresh": "Re-scan",
+  "settings.mcpEmpty": "No installed AI clients detected (supports Claude Code, Codex, Antigravity, Cursor, Windsurf, VS Code, Trae, Qoder, Qwen Code, CodeBuddy, Kimi Code, etc.). Launch your tool once and refresh, or copy the MCP config below.",
   "settings.quit": "Quit OopsDo",
 
   // WebDAV Sync
