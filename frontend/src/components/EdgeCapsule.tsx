@@ -34,7 +34,7 @@ export function EdgeCapsule({
   const focusRemainingSec = focusActive ? getFocusRemainingSec(focus, nowMs) : 0;
   const focusClock = formatClock(focusRemainingSec);
   const [focusMins, focusSecs] = focusClock.split(":");
-  const focusTextClass = isBreak ? "text-emerald-400" : "text-sky-400";
+  const focusTextClass = isBreak ? "text-[var(--success)]" : "text-[var(--accent)]";
 
   const handleClick = () => {
     if (settings.collapsed) {

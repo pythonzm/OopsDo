@@ -63,9 +63,9 @@ export function HeaderBar({ activeListName, activeCount, nowMs }: HeaderBarProps
         {settings.collapsed && settings.collapseStyle === "bar" && focus.active && (
           <span
             className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-              focus.finished || focus.mode === "break"
-                ? "bg-emerald-500/20 text-emerald-400"
-                : "bg-sky-500/20 text-sky-400"
+              focus.mode === "break"
+                ? "bg-[var(--success-soft)] text-[var(--success)]"
+                : "bg-[var(--accent-soft)] text-[var(--accent)]"
             }`}
             title={
               focus.taskTitle || (focus.mode === "break" ? t("focus.break") : t("focus.work"))

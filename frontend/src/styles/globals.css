@@ -13,6 +13,8 @@
   --text-muted: rgba(203, 213, 225, 0.58);
   --accent: #38bdf8;
   --accent-soft: rgba(56, 189, 248, 0.18);
+  --success: #34d399;
+  --success-soft: rgba(16, 185, 129, 0.2);
   color-scheme: dark;
 }
 
@@ -28,6 +30,8 @@
   --text-muted: #475569;
   --accent: #0284c7;
   --accent-soft: rgba(2, 132, 199, 0.14);
+  --success: #059669;
+  --success-soft: rgba(5, 150, 105, 0.15);
   color-scheme: light;
 }
 

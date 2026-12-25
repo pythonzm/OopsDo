@@ -57,7 +57,10 @@ function loadPersistedFocus(): FocusState {
     const raw = localStorage.getItem(FOCUS_STORAGE_KEY);
     if (!raw) return INITIAL_FOCUS;
     const parsed = JSON.parse(raw) as Partial<FocusState>;
-    if (!parsed.active) return INITIAL_FOCUS;
+    if (!parsed.active || parsed.finished) {
+      localStorage.removeItem(FOCUS_STORAGE_KEY);
+      return INITIAL_FOCUS;
+    }
     if (parsed.running && parsed.endAtMs && parsed.endAtMs <= Date.now()) {
       localStorage.removeItem(FOCUS_STORAGE_KEY);
       return INITIAL_FOCUS;
@@ -636,17 +639,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
       return;
     }
 
-    const next: FocusState = {
-      ...f,
-      running: false,
-      finished: true,
-      endAtMs: null,
-      pausedRemainingSec: 0,
-      workDurationSec: Math.max(60, f.durationSec || f.workDurationSec || 25 * 60),
-      savedWorkRemainingSec: null,
-    };
-    savePersistedFocus(next);
-    set({ focus: next });
+    savePersistedFocus(INITIAL_FOCUS);
+    set({ focus: INITIAL_FOCUS });
     if (get().focusSoundEnabled) {
       playFocusChime();
     }
