@@ -38,6 +38,22 @@ export function sortActiveTasks(tasks: Task[], mode: SortMode): Task[] {
   return copy;
 }
 
+export function sortUpcomingTasks(tasks: Task[]): Task[] {
+  return sortActiveTasks(tasks, "dueTime");
+}
+
+export function isFutureDay(iso?: string | null, now = new Date()): boolean {
+  if (!iso) return false;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return false;
+  const startOfTomorrow = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + 1,
+  ).getTime();
+  return d.getTime() >= startOfTomorrow;
+}
+
 export function sortCompletedTasks(tasks: Task[]): Task[] {
   return [...tasks].sort((a, b) => {
     const ca = a.completedAt ?? a.updatedAt;

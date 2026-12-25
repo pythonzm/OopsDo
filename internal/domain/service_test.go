@@ -337,8 +337,8 @@ func TestCompleteRecurringTaskSpawnsNextAndUndoRollsBackBoth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SetTaskCompleted failed: %v", err)
 	}
-	if !done.Completed || done.AgentState != AgentStateNone {
-		t.Fatalf("expected completed task with cleared agent state, got %+v", done)
+	if !done.Completed || done.AgentState != AgentStateNone || done.Recurrence != nil {
+		t.Fatalf("expected completed historical task with cleared agent state and recurrence, got %+v", done)
 	}
 
 	view, _ := svc.GetListView(listID)
@@ -348,6 +348,9 @@ func TestCompleteRecurringTaskSpawnsNextAndUndoRollsBackBoth(t *testing.T) {
 	next := view.Active[0]
 	if next.ID == task.ID {
 		t.Fatalf("spawned task must have a new ID")
+	}
+	if next.Recurrence == nil || next.Recurrence.Type != RecurrenceWeekdays {
+		t.Fatalf("expected spawned task to keep weekdays recurrence, got %+v", next.Recurrence)
 	}
 	wantDue := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC) // Friday -> Monday
 	if next.DueAt == nil || !next.DueAt.Equal(wantDue) {
@@ -363,13 +366,35 @@ func TestCompleteRecurringTaskSpawnsNextAndUndoRollsBackBoth(t *testing.T) {
 		t.Fatalf("expected links carried over, got %+v", next.Links)
 	}
 
-	// Single Undo must roll back BOTH the completion and the spawned next occurrence.
+	// Single Undo must roll back BOTH the completion and the spawned next occurrence,
+	// restoring the original Recurrence rule intact.
 	ws, _, err := svc.Undo()
 	if err != nil {
 		t.Fatalf("Undo failed: %v", err)
 	}
-	if len(ws.Tasks) != 1 || ws.Tasks[0].ID != task.ID || ws.Tasks[0].Completed {
-		t.Fatalf("expected single undo to restore original incomplete task only, got %+v", ws.Tasks)
+	if len(ws.Tasks) != 1 || ws.Tasks[0].ID != task.ID || ws.Tasks[0].Completed || ws.Tasks[0].Recurrence == nil {
+		t.Fatalf("expected single undo to restore original incomplete recurring task only, got %+v", ws.Tasks)
+	}
+
+	// Completing alongside another active task places the spawned future occurrence at the end,
+	// and manually restoring the completed history record does not spawn a duplicate recurrence.
+	other, err := svc.CreateTask(CreateTaskInput{ListID: listID, Title: "今天要做的事"})
+	if err != nil {
+		t.Fatalf("CreateTask other failed: %v", err)
+	}
+	if _, err := svc.SetTaskCompleted(task.ID, true); err != nil {
+		t.Fatalf("re-complete failed: %v", err)
+	}
+	view2, _ := svc.GetListView(listID)
+	if len(view2.Active) != 2 || view2.Active[0].ID != other.ID {
+		t.Fatalf("expected existing active task to stay ahead of spawned future occurrence, got %+v", view2.Active)
+	}
+	restoredHist, err := svc.SetTaskCompleted(task.ID, false)
+	if err != nil {
+		t.Fatalf("manual restore failed: %v", err)
+	}
+	if restoredHist.Recurrence != nil {
+		t.Fatalf("expected manually restored history record to remain one-off, got %+v", restoredHist.Recurrence)
 	}
 }
 

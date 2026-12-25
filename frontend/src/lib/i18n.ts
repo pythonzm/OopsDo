@@ -91,6 +91,8 @@ const zh = {
 
   // Task List & Row
   "task.empty": "当前清单很清爽，在上方输入一条待办吧",
+  "task.todayClear": "今日待办已清空",
+  "upcoming.header": "即将到来 ({count})",
   "task.dragTitle": "拖拽排序",
   "task.completeTitle": "标为完成",
   "task.snoozed": "已延后提醒",
@@ -274,6 +276,7 @@ const zh = {
   "banner.listDeleted": "已删除列表",
   "banner.batchCreated": "已批量添加 {count} 条待办",
   "banner.taskCompleted": "已完成 1 条待办",
+  "banner.recurringCompleted": "已完成本期 · 下一期：{next}",
   "banner.taskDeleted": "已删除任务",
   "banner.completedCleared": "已清空已完成任务",
   "banner.rescheduled": "已将 {count} 条过期任务顺延到{day}",
@@ -393,6 +396,8 @@ const en: Record<MessageKey, string> = {
 
   // Task List & Row
   "task.empty": "All clear! Type a task above to get started.",
+  "task.todayClear": "All caught up for today",
+  "upcoming.header": "Upcoming ({count})",
   "task.dragTitle": "Drag to reorder",
   "task.completeTitle": "Mark complete",
   "task.snoozed": "Snoozed",
@@ -576,6 +581,7 @@ const en: Record<MessageKey, string> = {
   "banner.listDeleted": "List deleted",
   "banner.batchCreated": "Added {count} tasks",
   "banner.taskCompleted": "Completed 1 task",
+  "banner.recurringCompleted": "Completed · Next: {next}",
   "banner.taskDeleted": "Task deleted",
   "banner.completedCleared": "Cleared completed tasks",
   "banner.rescheduled": "Moved {count} overdue task(s) to {day}",

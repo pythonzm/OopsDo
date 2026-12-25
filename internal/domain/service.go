@@ -702,6 +702,11 @@ func (s *Service) SetTaskCompleted(taskID string, completed bool) (Task, error) 
 		}
 		nextDue := NextOccurrence(base, *t.Recurrence, now)
 		recCopy := *t.Recurrence
+		// Strip recurrence from the completed historical record so manually restoring it
+		// from Completed never creates a duplicate recurring series (Undo still restores
+		// the full pre-completion snapshot with Recurrence intact).
+		t.Recurrence = nil
+		result = cloneTask(*t)
 		nextSubtasks := make([]Subtask, len(t.Subtasks))
 		for i, sub := range t.Subtasks {
 			nextSubtasks[i] = Subtask{
@@ -732,11 +737,13 @@ func (s *Service) SetTaskCompleted(taskID string, completed bool) (Task, error) 
 			rem.RemindAt = &ra
 		}
 
-		// Shift existing active tasks in this list down by 1 so the new occurrence sits at top.
+		// Place the future next occurrence at the bottom of active tasks in this list
+		// so it does not jump to the top and crowd out today's tasks.
 		listID := t.ListID
+		maxOrder := -1
 		for i := range s.data.Tasks {
-			if s.data.Tasks[i].ListID == listID && !s.data.Tasks[i].Completed {
-				s.data.Tasks[i].Order++
+			if s.data.Tasks[i].ListID == listID && !s.data.Tasks[i].Completed && s.data.Tasks[i].Order > maxOrder {
+				maxOrder = s.data.Tasks[i].Order
 			}
 		}
 		nextTask := Task{
@@ -752,7 +759,7 @@ func (s *Service) SetTaskCompleted(taskID string, completed bool) (Task, error) 
 			Recurrence:  &recCopy,
 			Reminder:    rem,
 			AgentSource: t.AgentSource,
-			Order:       0,
+			Order:       maxOrder + 1,
 			CreatedAt:   now,
 			UpdatedAt:   now,
 		}

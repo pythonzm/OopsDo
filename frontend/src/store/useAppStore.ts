@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { formatUndoLabel, resolveLocale, translate, type MessageKey } from "../lib/i18n";
+import { formatDueShort } from "../lib/sortTasks";
 import { getBackend } from "../lib/wailsBridge";
 import type {
   AnchorCorner,
@@ -861,6 +862,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const api = getBackend();
     if (!api) return;
     try {
+      const prevTasks = get().workspace.tasks;
+      const prevTask = prevTasks.find((t) => t.id === taskId);
+      const prevIds = new Set(prevTasks.map((t) => t.id));
       const ws = await api.SetTaskCompleted(taskId, completed);
       const clearFocus = completed && get().focus.taskId === taskId;
       if (clearFocus) savePersistedFocus(INITIAL_FOCUS);
@@ -871,7 +875,17 @@ export const useAppStore = create<AppStore>((set, get) => ({
         focus: clearFocus ? INITIAL_FOCUS : s.focus,
       }));
       if (completed) {
-        get().showBanner(tr(get, "banner.taskCompleted"), true);
+        const spawned =
+          prevTask?.recurrence?.type
+            ? ws.tasks.find((t) => !prevIds.has(t.id) && !t.completed)
+            : undefined;
+        const locale = resolveLocale(get().settings.language);
+        const nextDue = spawned ? formatDueShort(spawned.dueAt, locale) : null;
+        if (nextDue) {
+          get().showBanner(tr(get, "banner.recurringCompleted", { next: nextDue.label }), true);
+        } else {
+          get().showBanner(tr(get, "banner.taskCompleted"), true);
+        }
       }
     } catch (e) {
       get().showBanner(String(e));

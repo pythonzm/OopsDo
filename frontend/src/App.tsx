@@ -73,6 +73,10 @@ export function App() {
   const [focused, setFocused] = useState(false);
   const [typingInField, setTypingInField] = useState(false);
   const [focusNowMs, setFocusNowMs] = useState(() => Date.now());
+  const [dayKey, setDayKey] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  });
 
   useEffect(() => {
     void init();
@@ -113,6 +117,16 @@ export function App() {
     setWorkspace,
     triggerQuickAddFocus,
   ]);
+
+  // Refresh local-day grouping (Today vs Upcoming) and overdue counts across midnight.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const d = new Date();
+      const nextKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      setDayKey((prev) => (prev === nextKey ? prev : nextKey));
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Focus timer ticker (keeps both FocusBar and EdgeCapsule in sync without drift).
   useEffect(() => {
@@ -273,7 +287,7 @@ export function App() {
         needsInputCount: needsInput,
         workingCount: working,
       };
-    }, [activeList, isFiltered, searchAllLists, trimmedQuery, workspace.tasks]);
+    }, [activeList, dayKey, isFiltered, searchAllLists, trimmedQuery, workspace.tasks]);
 
   // Render compact Edge Capsule whenever Win32 edge-hide has retracted the window.
   if (edgeHidden) {
@@ -373,6 +387,7 @@ export function App() {
                   activeTasks={activeTasks}
                   completedTasks={completedTasks}
                   isFiltered={isFiltered}
+                  dayKey={dayKey}
                   listNamesById={isFiltered && searchAllLists ? listNamesById : undefined}
                 />
               )}
