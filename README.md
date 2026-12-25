@@ -60,8 +60,6 @@ https://github.com/user-attachments/assets/28378d1a-41ab-4cd0-b92c-68cdfe612f99
 
 ## 构建与下载 / Build & Release
 
-全部功能均免费开放使用，无需激活码。
-
 ### GitHub Actions 多平台自动构建
 推送 `v*` 标签或手动触发 workflow 后，会自动在 `windows-latest` 与 `macos-latest` 并行构建并发布统一 GitHub Release，包含：
 - **Windows x64**：`OopsDo-windows-amd64.exe`、`OopsDo-<ver>-x64.msix`
